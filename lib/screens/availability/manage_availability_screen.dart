@@ -86,12 +86,14 @@ class ManageAvailabilityScreen extends StatefulWidget {
     super.key,
     required this.firestoreReady,
     this.psychologistId = 'psicologo-demo',
+    this.onBack,
   });
 
   static const routeName = '/availability';
 
   final bool firestoreReady;
   final String psychologistId;
+  final VoidCallback? onBack;
 
   @override
   State<ManageAvailabilityScreen> createState() =>
@@ -269,18 +271,31 @@ class _ManageAvailabilityScreenState extends State<ManageAvailabilityScreen> {
       appBar: AppBar(
         backgroundColor: _bg,
         elevation: 0,
-        leading: Container(
-          margin: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 8)],
-          ),
-          child: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, size: 16, color: _textMain),
-            onPressed: () => Navigator.pop(context),
-          ),
-        ),
+        leading: (widget.onBack != null || Navigator.canPop(context))
+            ? Container(
+                margin: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.06),
+                      blurRadius: 8,
+                    )
+                  ],
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new, size: 16, color: _textMain),
+                  onPressed: () {
+                    if (widget.onBack != null) {
+                      widget.onBack!();
+                    } else if (Navigator.canPop(context)) {
+                      Navigator.pop(context);
+                    }
+                  },
+                ),
+              )
+            : null,
         title: const Text(
           'Mi Disponibilidad',
           style: TextStyle(

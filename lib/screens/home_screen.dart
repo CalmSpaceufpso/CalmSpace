@@ -184,7 +184,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // ── Tabs para cada rol ──────────────────────────────────────────────────
     final List<Widget> psiTabs = [
       _PsychologistHomeTab(nombre: _nombre, uid: uid, firestoreReady: widget.firestoreReady),
-      ManageAvailabilityScreen(firestoreReady: widget.firestoreReady, psychologistId: uid),
+      ManageAvailabilityScreen(
+        firestoreReady: widget.firestoreReady,
+        psychologistId: uid,
+        onBack: () => setState(() => _navIndex = 0),
+      ),
       const AgendaScreen(),
       ViewProfileScreen(uid: uid, isOwnProfile: true),
     ];
@@ -208,14 +212,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
     final tabs = isPsi ? psiTabs : pacienteTabs;
 
-    return Scaffold(
-      backgroundColor: _bg,
-      bottomNavigationBar: _BottomNav(
-        current: _navIndex,
-        onTap: (i) => setState(() => _navIndex = i),
-        isPsychologist: isPsi,
+    return PopScope(
+      canPop: _navIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _navIndex != 0) {
+          setState(() => _navIndex = 0);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: _bg,
+        bottomNavigationBar: _BottomNav(
+          current: _navIndex,
+          onTap: (i) => setState(() => _navIndex = i),
+          isPsychologist: isPsi,
+        ),
+        body: IndexedStack(index: _navIndex, children: tabs),
       ),
-      body: IndexedStack(index: _navIndex, children: tabs),
     );
   }
 }

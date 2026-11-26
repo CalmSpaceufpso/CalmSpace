@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -10,15 +10,20 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  // ── PALETA (idéntica al RegisterScreen) ──────────────────────────────────────
-  static const Color _primary  = Color(0xFF1D35B4);
-  static const Color _bg       = Color(0xFFF4F6FB);
-  static const Color _textMain = Color(0xFF1E293B);
-  static const Color _textSub  = Color(0xFF64748B);
-  static const Color _fieldBg  = Color(0xFFF1F4FC);
-  static const Color _fieldBdr = Color(0xFFDDE3F5);
+  // ── PALETA DE COLORES EXACTA (FIGMA CALMSPACE #6:2273) ───────────────────
+  static const Color _primaryBlue   = Color(0xFF1F5FE0);
+  static const Color _titleDark     = Color(0xFF0B1F3A);
+  static const Color _subtitleGrey  = Color(0xFF5B6B82);
+  static const Color _mutedGrey     = Color(0xFF8A97AB);
+  static const Color _inputBorder   = Color(0xFF236BEE);
+  static const Color _passBg        = Color(0xFFF1F4FA);
+  static const Color _softBlueBtn   = Color(0xFFEEF4FF);
+  static const Color _dividerColor  = Color(0xFFE2E8F0);
 
-  // ── FORM ─────────────────────────────────────────────────────────────────────
+  // ── LOGO OFICIAL CALMSPACE ───────────────────────────────────────────────
+  static const String _logoUrl = 'https://i.postimg.cc/J0ZrpGBD/LOGO-CALMSPACE-WHITE.png';
+
+  // ── FORM CONTROLLERS ─────────────────────────────────────────────────────
   final _formKey      = GlobalKey<FormState>();
   final _emailCtrl    = TextEditingController();
   final _passwordCtrl = TextEditingController();
@@ -44,237 +49,561 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       // El StreamBuilder en main.dart redirige automáticamente al Home
     } on FirebaseAuthException catch (e) {
-      // ignore: avoid_print
-      print('[LoginScreen] FirebaseAuthException: code=${e.code} msg=${e.message}');
       _err(switch (e.code) {
-        'user-not-found'      => 'Usuario no encontrado.',
-        'wrong-password'      => 'Contraseña incorrecta.',
-        'invalid-email'       => 'El formato del correo no es válido.',
-        'too-many-requests'   => 'Demasiados intentos. Intenta más tarde.',
-        'invalid-credential'  => 'Correo o contraseña incorrectos.',
-        'user-disabled'       => 'Esta cuenta ha sido deshabilitada.',
+        'user-not-found'         => 'Usuario no encontrado.',
+        'wrong-password'         => 'Contraseña incorrecta.',
+        'invalid-email'          => 'El formato del correo no es válido.',
+        'too-many-requests'      => 'Demasiados intentos. Intenta más tarde.',
+        'invalid-credential'     => 'Correo o contraseña incorrectos.',
+        'user-disabled'          => 'Esta cuenta ha sido deshabilitada.',
         'network-request-failed' => 'Sin conexión a internet.',
-        _                     => 'Error: ${e.code}',
+        _                        => 'Error: ${e.code}',
       });
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _err(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-    content: Text(m, style: const TextStyle(fontWeight: FontWeight.w500)),
-    backgroundColor: Colors.redAccent,
-    behavior: SnackBarBehavior.floating,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))));
+  void _err(String m) => ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(m, style: GoogleFonts.inter(fontWeight: FontWeight.w500)),
+      backgroundColor: Colors.redAccent,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ),
+  );
 
-  // ── BUILD ─────────────────────────────────────────────────────────────────────
+  void _showForgotPasswordDialog() {
+    final resetEmailCtrl = TextEditingController(text: _emailCtrl.text.trim());
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Recuperar contraseña',
+          style: GoogleFonts.inter(fontWeight: FontWeight.bold, fontSize: 18, color: _titleDark),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Ingresa tu correo para recibir un enlace de restablecimiento:',
+              style: GoogleFonts.inter(fontSize: 13, color: _subtitleGrey),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: resetEmailCtrl,
+              keyboardType: TextInputType.emailAddress,
+              style: GoogleFonts.inter(fontSize: 14, color: _titleDark),
+              decoration: InputDecoration(
+                hintText: 'correo@ejemplo.com',
+                hintStyle: GoogleFonts.inter(fontSize: 14, color: _mutedGrey),
+                prefixIcon: const Icon(Icons.mail_outline_rounded, color: _primaryBlue, size: 20),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Cancelar', style: GoogleFonts.inter(color: _subtitleGrey)),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final email = resetEmailCtrl.text.trim();
+              if (email.isEmpty || !email.contains('@')) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Ingresa un correo válido')),
+                );
+                return;
+              }
+              Navigator.pop(ctx);
+              try {
+                await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Enlace enviado a $email'),
+                      backgroundColor: const Color(0xFF10B981),
+                    ),
+                  );
+                }
+              } catch (_) {
+                if (mounted) _err('No se pudo enviar el correo de recuperación.');
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _primaryBlue,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: Text('Enviar', style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bg,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                children: [
-
-                  // ── LOGO + TÍTULO ─────────────────────────────────────────
-                  Image.network(
-                    'https://i.postimg.cc/sgPdPjqB/LOGO-AZUL.png',
-                    height: 60, fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) =>
-                      const Icon(Icons.spa_rounded, color: _primary, size: 52)),
-                  const SizedBox(height: 12),
-                  const Text('Bienvenido', style: TextStyle(
-                    fontSize: 28, fontWeight: FontWeight.w800,
-                    color: _primary, letterSpacing: -0.5)),
-                  const SizedBox(height: 4),
-                  const Text('Inicia sesión en tu espacio de bienestar',
-                    style: TextStyle(fontSize: 13, color: _textSub),
-                    textAlign: TextAlign.center),
-                  const SizedBox(height: 28),
-
-                  // ── TARJETA ───────────────────────────────────────────────
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(28),
-                      boxShadow: [BoxShadow(
-                        color: const Color(0xFF0F172A).withOpacity(0.06),
-                        blurRadius: 24, offset: const Offset(0, 8))],
-                    ),
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+      backgroundColor: Colors.white,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 430),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // ── ENCABEZADO AZUL GRADIENTE FIGMA (304px) ───────────
+                        Container(
+                          width: double.infinity,
+                          height: 304,
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0xFF0A2E8A),
+                                Color(0xFF1F57D6),
+                                Color(0xFF2268EC),
+                                Color(0xFF2A6FF0),
+                              ],
+                              stops: [0.0, 0.35, 0.70, 1.0],
+                            ),
+                          ),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              // Glow radial superior izquierdo
+                              Positioned(
+                                top: 40,
+                                left: -30,
+                                child: Container(
+                                  width: 140,
+                                  height: 140,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: RadialGradient(
+                                      colors: [
+                                        const Color(0xFF33C3FF).withOpacity(0.70),
+                                        const Color(0xFF33C3FF).withOpacity(0.0),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              // Círculos y arcos decorativos derechos
+                              Positioned(
+                                top: 55,
+                                right: -40,
+                                child: Container(
+                                  width: 170,
+                                  height: 170,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: const Color(0xFF9DB8FF).withOpacity(0.32),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                top: 10,
+                                right: -15,
+                                child: Container(
+                                  width: 125,
+                                  height: 125,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: const Color(0xFF4C86F5).withOpacity(0.28),
+                                  ),
+                                ),
+                              ),
 
-                        // ── CAMPOS ─────────────────────────────────────────
-                        _field(
-                          ctrl: _emailCtrl,
-                          hint: 'Correo electrónico',
-                          icon: Icons.alternate_email_rounded,
-                          type: TextInputType.emailAddress,
-                          validator: (v) {
-                            if (v!.trim().isEmpty) return 'Requerido';
-                            if (!v.contains('@')) return 'Correo inválido';
-                            return null;
-                          },
+                              // Contenido centrado del encabezado
+                              SafeArea(
+                                bottom: false,
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(top: 10, bottom: 24),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        // Squircle con el logo blanco de CalmSpace
+                                        Container(
+                                          width: 74,
+                                          height: 72,
+                                          decoration: BoxDecoration(
+                                            color: Colors.white.withOpacity(0.18),
+                                            borderRadius: BorderRadius.circular(22),
+                                            border: Border.all(
+                                              color: Colors.white.withOpacity(0.35),
+                                              width: 1.0,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withOpacity(0.08),
+                                                blurRadius: 16,
+                                                offset: const Offset(0, 4),
+                                              ),
+                                            ],
+                                          ),
+                                          child: Center(
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(12.0),
+                                              child: Image.network(
+                                                _logoUrl,
+                                                fit: BoxFit.contain,
+                                                errorBuilder: (_, __, ___) => const Icon(
+                                                  Icons.spa_rounded,
+                                                  color: Colors.white,
+                                                  size: 38,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        // Nombre de la marca
+                                        Text(
+                                          'CalmSpace',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 25.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                            letterSpacing: -0.5,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        // Eslogan oficial
+                                        Text(
+                                          'Tu espacio para sentirte mejor',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 13.6,
+                                            fontWeight: FontWeight.w400,
+                                            color: Colors.white.withOpacity(0.88),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        _field(
-                          ctrl: _passwordCtrl,
-                          hint: 'Contraseña',
-                          icon: Icons.lock_outline_rounded,
-                          obscure: _obscure,
-                          action: IconButton(
-                            icon: Icon(
-                              _obscure
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                              color: _textSub, size: 18),
-                            onPressed: () =>
-                              setState(() => _obscure = !_obscure)),
-                          validator: (v) =>
-                            v!.length < 6 ? 'Mínimo 6 caracteres' : null,
-                        ),
 
-                        const SizedBox(height: 8),
+                        // ── HOJA BLANCA PRINCIPAL (HOJA_INICIO) ───────────────
+                        Expanded(
+                          child: Transform.translate(
+                            offset: const Offset(0, -22),
+                            child: Container(
+                              width: double.infinity,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Color(0x180B1F3A),
+                                    blurRadius: 24,
+                                    offset: Offset(0, -8),
+                                  ),
+                                ],
+                              ),
+                              padding: const EdgeInsets.fromLTRB(26, 28, 26, 32),
+                              child: Form(
+                                key: _formKey,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // Título
+                                    Text(
+                                      'Bienvenido de nuevo',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 25.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: _titleDark,
+                                        letterSpacing: -0.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    // Subtítulo
+                                    Text(
+                                      'Inicia sesión para continuar',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 15.5,
+                                        color: _subtitleGrey,
+                                        fontWeight: FontWeight.w400,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 24),
 
-                        // ── BOTÓN INGRESAR ─────────────────────────────────
-                        SizedBox(
-                          width: double.infinity, height: 50,
-                          child: ElevatedButton(
-                            onPressed: _isLoading ? null : _login,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: _primary, elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14))),
-                            child: _isLoading
-                              ? const SizedBox(width: 20, height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5, color: Colors.white))
-                              : const Text('Ingresar', style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white)),
+                                    // Campo Correo electrónico (Borde azul activo)
+                                    TextFormField(
+                                      controller: _emailCtrl,
+                                      keyboardType: TextInputType.emailAddress,
+                                      style: GoogleFonts.inter(fontSize: 14.5, color: _titleDark),
+                                      decoration: InputDecoration(
+                                        visualDensity: VisualDensity.standard,
+                                        hintText: 'Correo electrónico',
+                                        hintStyle: GoogleFonts.inter(color: _subtitleGrey, fontSize: 14.5),
+                                        prefixIcon: const Padding(
+                                          padding: EdgeInsets.only(left: 16, right: 12),
+                                          child: Icon(Icons.mail_outline_rounded, color: _primaryBlue, size: 21),
+                                        ),
+                                        filled: true,
+                                        fillColor: Colors.white,
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                                        enabledBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(30),
+                                          borderSide: const BorderSide(color: _inputBorder, width: 1.4),
+                                        ),
+                                        focusedBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(30),
+                                          borderSide: const BorderSide(color: _primaryBlue, width: 2.0),
+                                        ),
+                                        errorBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(30),
+                                          borderSide: const BorderSide(color: Colors.redAccent, width: 1.2),
+                                        ),
+                                        focusedErrorBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(30),
+                                          borderSide: const BorderSide(color: Colors.redAccent, width: 1.6),
+                                        ),
+                                      ),
+                                      validator: (v) {
+                                        if (v == null || v.trim().isEmpty) return 'Ingresa tu correo';
+                                        if (!v.contains('@')) return 'Correo no válido';
+                                        return null;
+                                      },
+                                    ),
+
+                                    const SizedBox(height: 15),
+
+                                    // Campo Contraseña (Fondo suave sin borde)
+                                    TextFormField(
+                                      controller: _passwordCtrl,
+                                      obscureText: _obscure,
+                                      style: GoogleFonts.inter(fontSize: 14.5, color: _titleDark),
+                                      decoration: InputDecoration(
+                                        visualDensity: VisualDensity.standard,
+                                        hintText: 'Contraseña',
+                                        hintStyle: GoogleFonts.inter(color: _mutedGrey, fontSize: 14.5),
+                                        prefixIcon: const Padding(
+                                          padding: EdgeInsets.only(left: 16, right: 12),
+                                          child: Icon(Icons.lock_outline_rounded, color: _mutedGrey, size: 21),
+                                        ),
+                                        suffixIcon: Padding(
+                                          padding: const EdgeInsets.only(right: 6),
+                                          child: IconButton(
+                                            icon: Icon(
+                                              _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                              color: _mutedGrey,
+                                              size: 20,
+                                            ),
+                                            onPressed: () => setState(() => _obscure = !_obscure),
+                                          ),
+                                        ),
+                                        filled: true,
+                                        fillColor: _passBg,
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                                        enabledBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(30),
+                                          borderSide: BorderSide.none,
+                                        ),
+                                        focusedBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(30),
+                                          borderSide: const BorderSide(color: _primaryBlue, width: 1.8),
+                                        ),
+                                        errorBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(30),
+                                          borderSide: const BorderSide(color: Colors.redAccent, width: 1.2),
+                                        ),
+                                        focusedErrorBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(30),
+                                          borderSide: const BorderSide(color: Colors.redAccent, width: 1.6),
+                                        ),
+                                      ),
+                                      validator: (v) {
+                                        if (v == null || v.isEmpty) return 'Ingresa tu contraseña';
+                                        if (v.length < 6) return 'Mínimo 6 caracteres';
+                                        return null;
+                                      },
+                                    ),
+
+                                    const SizedBox(height: 12),
+
+                                    // ¿Olvidaste tu contraseña? (Alineado derecha en azul)
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: GestureDetector(
+                                        onTap: _showForgotPasswordDialog,
+                                        child: Text(
+                                          '¿Olvidaste tu contraseña?',
+                                          style: GoogleFonts.inter(
+                                            color: _primaryBlue,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12.8,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                    const SizedBox(height: 24),
+
+                                    // Botón Iniciar sesión (Azul con flecha derecha)
+                                    SizedBox(
+                                      width: double.infinity,
+                                      height: 54,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(30),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: _primaryBlue.withOpacity(0.35),
+                                              blurRadius: 18,
+                                              offset: const Offset(0, 8),
+                                            ),
+                                          ],
+                                        ),
+                                        child: ElevatedButton(
+                                          onPressed: _isLoading ? null : _login,
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: _primaryBlue,
+                                            elevation: 0,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(30),
+                                            ),
+                                          ),
+                                          child: _isLoading
+                                              ? const SizedBox(
+                                                  width: 22,
+                                                  height: 22,
+                                                  child: CircularProgressIndicator(
+                                                    strokeWidth: 2.5,
+                                                    color: Colors.white,
+                                                  ),
+                                                )
+                                              : Row(
+                                                  mainAxisAlignment: MainAxisAlignment.center,
+                                                  children: [
+                                                    Text(
+                                                      'Iniciar sesión',
+                                                      style: GoogleFonts.inter(
+                                                        fontSize: 17.3,
+                                                        fontWeight: FontWeight.w700,
+                                                        color: Colors.white,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    const Icon(
+                                                      Icons.arrow_forward_rounded,
+                                                      color: Colors.white,
+                                                      size: 20,
+                                                    ),
+                                                  ],
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+
+                                    const SizedBox(height: 20),
+
+                                    // Separador con "o"
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Container(
+                                            height: 1,
+                                            color: _dividerColor,
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                                          child: Text(
+                                            'o',
+                                            style: GoogleFonts.inter(
+                                              color: _mutedGrey,
+                                              fontSize: 13.6,
+                                              fontWeight: FontWeight.normal,
+                                            ),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Container(
+                                            height: 1,
+                                            color: _dividerColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+
+                                    const SizedBox(height: 20),
+
+                                    // Botón Crear una cuenta (Azul pastel suave)
+                                    SizedBox(
+                                      width: double.infinity,
+                                      height: 54,
+                                      child: ElevatedButton(
+                                        onPressed: () => Navigator.pushNamed(context, '/register'),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: _softBlueBtn,
+                                          elevation: 0,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(30),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'Crear una cuenta',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 17.3,
+                                            fontWeight: FontWeight.w700,
+                                            color: _primaryBlue,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                    const SizedBox(height: 28),
+
+                                    // Footer de Privacidad y Confidencialidad
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(Icons.lock_outline_rounded, size: 14, color: _mutedGrey),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          'Tus datos están protegidos y son confidenciales',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 11.8,
+                                            color: _mutedGrey,
+                                            fontWeight: FontWeight.w400,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 16),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-
-                  const SizedBox(height: 20),
-
-                  // ── REGISTRO LINK ─────────────────────────────────────────
-                  GestureDetector(
-                    onTap: () => Navigator.pushNamed(context, '/register'),
-                    child: const Text.rich(TextSpan(
-                      text: '¿No tienes cuenta? ',
-                      style: TextStyle(fontSize: 14, color: _textSub),
-                      children: [
-                        TextSpan(
-                          text: 'Regístrate',
-                          style: TextStyle(
-                            color: _primary,
-                            fontWeight: FontWeight.w700)),
-                      ],
-                    )),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // ── SEPARADOR ─────────────────────────────────────────────
-                  Row(children: [
-                    Expanded(child: Divider(
-                      color: _textSub.withOpacity(0.2))),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Text('o continúa con',
-                        style: TextStyle(fontSize: 12, color: _textSub))),
-                    Expanded(child: Divider(
-                      color: _textSub.withOpacity(0.2))),
-                  ]),
-                  const SizedBox(height: 14),
-
-                  // ── GOOGLE ────────────────────────────────────────────────
-                  GestureDetector(
-                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Próximamente'))),
-                    child: Container(
-                      width: 56, height: 50,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: _fieldBdr),
-                        boxShadow: [BoxShadow(
-                          color: Colors.black.withOpacity(0.04),
-                          blurRadius: 8, offset: const Offset(0, 3))]),
-                      child: Center(
-                        child: SvgPicture.network(
-                          'https://www.vectorlogo.zone/logos/google/google-icon.svg',
-                          width: 22, height: 22)),
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ),
-      ),
-    );
-  }
-
-  // ── HELPERS ───────────────────────────────────────────────────────────────────
-
-  InputDecoration _deco({required String hint, required IconData icon}) =>
-    InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFFADB5C9), fontSize: 14),
-      prefixIcon: Icon(icon, color: _primary.withOpacity(0.5), size: 18),
-      filled: true, fillColor: _fieldBg,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _fieldBdr)),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _fieldBdr)),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _primary, width: 1.8)),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Colors.redAccent)),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Colors.redAccent, width: 1.8)),
-      contentPadding:
-        const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-      isDense: true,
-    );
-
-  Widget _field({
-    required TextEditingController ctrl,
-    required String hint,
-    required IconData icon,
-    bool obscure = false,
-    TextInputType? type,
-    Widget? action,
-    String? Function(String?)? validator,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: TextFormField(
-        controller: ctrl,
-        obscureText: obscure,
-        keyboardType: type,
-        validator: validator,
-        style: const TextStyle(
-          fontSize: 14, color: _textMain, fontWeight: FontWeight.w500),
-        decoration: _deco(hint: hint, icon: icon).copyWith(suffixIcon: action),
       ),
     );
   }
