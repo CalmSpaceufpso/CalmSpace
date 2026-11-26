@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
 import 'providers/psychologist_provider.dart';
+import 'screens/auth/create_account_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/welcome_screen.dart';
 import 'screens/register_screen.dart';
@@ -53,10 +54,15 @@ class CalmSpaceApp extends StatelessWidget {
         routes: {
           '/login': (context) => const LoginScreen(),
           // El rol llega desde la pantalla de Bienvenida.
-          '/register': (context) => RegisterScreen(
-                role: ModalRoute.of(context)?.settings.arguments as String? ??
-                    'Paciente',
-              ),
+          '/register': (context) {
+            final role =
+                ModalRoute.of(context)?.settings.arguments as String? ??
+                    'Paciente';
+            // El psicólogo usa el registro anterior hasta su rediseño.
+            return role == 'Psicólogo'
+                ? RegisterScreen(role: role)
+                : const CreateAccountScreen();
+          },
           '/psicologos': (context) => const PsychologistCatalogScreen(),
           '/historial-citas': (context) => const AppointmentHistoryScreen(),
           '/disponibilidad': (context) =>

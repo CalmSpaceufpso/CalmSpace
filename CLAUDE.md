@@ -11,8 +11,8 @@ Figma: https://www.figma.com/design/f14YbmTowkgiylvqsedMzJ/CALMSPACE
 | # | Pantalla | Nodo | Estado |
 |---|---|---|---|
 | 1 | Bienvenida | `6:2210` | Aprobada |
-| 2 | CrearCuenta (paciente) | `6:2346` | Siguiente (sesión nueva) |
-| 3 | Intereses | pedir enlace | Pendiente |
+| 2 | CrearCuenta (paciente) | `6:2346` | Aprobada |
+| 3 | Intereses | pedir enlace | Siguiente |
 | 4 | RegistroProfesional | pedir enlace | Pendiente |
 | 5 | PerfilProfesional | pedir enlace | Pendiente |
 | 6 | RecuperarContrasena | pedir enlace | Pendiente |
@@ -38,7 +38,10 @@ Figma: https://www.figma.com/design/f14YbmTowkgiylvqsedMzJ/CALMSPACE
 - `lib/main.dart`
 - `lib/screens/auth/welcome_screen.dart`
 - `lib/screens/auth/login_screen.dart`
-- `lib/screens/register_screen.dart`
+- `lib/screens/auth/create_account_screen.dart` (registro de paciente, paso 1)
+- `lib/screens/auth/interests_screen.dart` (paso 2, provisional)
+- `lib/screens/auth/legal_screen.dart`
+- `lib/screens/register_screen.dart` (solo psicólogo, hasta su rediseño)
 - `lib/screens/home_screen.dart`
 
 No editar los duplicados sin uso: `lib/screens/login/`,
@@ -54,7 +57,15 @@ No editar los duplicados sin uso: `lib/screens/login/`,
 - El rol se elige en Bienvenida y se envía al registro; no hay selector de rol.
 - En ambos roles la cuenta se crea al terminar el paso 2.
 - Intereses se puede omitir; los intereses se guardan en el usuario.
-- Google: se deja como está ("Próximamente").
+- Google: se deja como está ("Próximamente") en el registro de psicólogo;
+  CrearCuenta (paciente) no lo muestra.
+- CrearCuenta: confirmar contraseña; correo con formato `nombre@dominio.com`;
+  check (círculo azul de 22 px) en correo válido y contraseñas coincidentes.
+- Barra de seguridad informativa, no bloquea (mínimo 6): un tramo por 8+
+  caracteres, mayúsculas y minúsculas, número y símbolo. Textos: Muy débil,
+  Débil, Segura, Muy segura.
+- Si al crear la cuenta se rechaza el correo (repetido o inválido) o la
+  contraseña, se vuelve al paso 1 con los datos puestos y el error.
 - Términos y Privacidad: crear pantallas con texto provisional, marcado como
   pendiente.
 - Los psicólogos nuevos quedan en `pendiente`. Se aprueban manualmente en
@@ -80,8 +91,10 @@ No editar los duplicados sin uso: `lib/screens/login/`,
 ## Notas
 
 - El registro todavía guarda `status: 'activo'` también para psicólogos.
-- El logo anterior sigue en el login y el registro (`i.postimg.cc`). El icono del
-  lanzador de Android es el de Flutter.
+- `interests_screen.dart` solo tiene "Omitir y crear cuenta": al implementar
+  Intereses, conservar esa creación de cuenta y guardar los intereses.
+- El logo anterior sigue en el login y el registro de psicólogo
+  (`i.postimg.cc`). El icono del lanzador de Android es el de Flutter.
 - `assets/images/welcome/icono_hojas.svg` ya no se usa.
 - `test/screens/register_screen_test.dart` prueba el registro duplicado, no el
   que usa la app.

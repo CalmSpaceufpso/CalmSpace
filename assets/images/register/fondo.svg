@@ -1,0 +1,21 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="527.05" height="852" viewBox="0 0 527.05 852" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Fondo">
+<path id="FondoDegradado" d="M464.13 0H71.13V852H464.13V0Z" fill="url(#paint0_linear_0_45)"/>
+<path id="Glow_Izq" d="M68.39 177.81C106.161 177.81 136.78 147.191 136.78 109.42C136.78 71.6492 106.161 41.03 68.39 41.03C30.6192 41.03 0 71.6492 0 109.42C0 147.191 30.6192 177.81 68.39 177.81Z" fill="url(#paint1_radial_0_45)"/>
+<path id="Circulo_Der_Alto" d="M458.66 205.16C496.431 205.16 527.05 174.541 527.05 136.77C527.05 98.9992 496.431 68.38 458.66 68.38C420.889 68.38 390.27 98.9992 390.27 136.77C390.27 174.541 420.889 205.16 458.66 205.16Z" fill="#4C86F5" fill-opacity="0.4"/>
+<path id="Circulo_Der_Bajo" d="M449.54 239.35C473.459 239.35 492.85 219.959 492.85 196.04C492.85 172.121 473.459 152.73 449.54 152.73C425.621 152.73 406.23 172.121 406.23 196.04C406.23 219.959 425.621 239.35 449.54 239.35Z" fill="#9DB8FF" fill-opacity="0.3"/>
+<path id="Ola_Borde" d="M71.13 182.37C162.31 168.69 244.38 182.37 285.41 206.07" stroke-width="0.91" stroke="white" stroke-opacity="0.22"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_45" x1="71.13" y1="0" x2="71.13" y2="852" gradientUnits="userSpaceOnUse">
+<stop stop-color="#0A2E8A"/>
+<stop offset="0.35" stop-color="#1F57D6"/>
+<stop offset="0.7" stop-color="#2268EC"/>
+<stop offset="1" stop-color="#2A6FF0"/>
+</linearGradient>
+<radialGradient id="paint1_radial_0_45" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(68.39 109.42) scale(68.39)">
+<stop stop-color="#33C3FF" stop-opacity="0.85"/>
+<stop offset="1" stop-color="#33C3FF" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>
