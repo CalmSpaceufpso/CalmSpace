@@ -47,7 +47,9 @@ class _LoginScreenState extends State<LoginScreen> {
         email:    _emailCtrl.text.trim(),
         password: _passwordCtrl.text.trim(),
       );
-      // El StreamBuilder en main.dart redirige automáticamente al Home
+      // El StreamBuilder en main.dart muestra el Home en la ruta raíz;
+      // se cierra el login, que está encima de la Bienvenida.
+      if (mounted) Navigator.popUntil(context, (route) => route.isFirst);
     } on FirebaseAuthException catch (e) {
       _err(switch (e.code) {
         'user-not-found'         => 'Usuario no encontrado.',
@@ -552,7 +554,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                       width: double.infinity,
                                       height: 54,
                                       child: ElevatedButton(
-                                        onPressed: () => Navigator.pushNamed(context, '/register'),
+                                        // La Bienvenida (ruta raíz) permite elegir el rol.
+                                        onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: _softBlueBtn,
                                           elevation: 0,

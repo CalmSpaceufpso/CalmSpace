@@ -1,0 +1,23 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="551.66" height="852" viewBox="0 0 551.66 852" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Fondo">
+<path id="FondoDegradado" d="M461.39 0H68.39V852H461.39V0Z" fill="url(#paint0_linear_0_23)"/>
+<path id="Glow_Izq" d="M63.83 191.49C99.0823 191.49 127.66 162.912 127.66 127.66C127.66 92.4077 99.0823 63.83 63.83 63.83C28.5777 63.83 0 92.4077 0 127.66C0 162.912 28.5777 191.49 63.83 191.49Z" fill="url(#paint1_radial_0_23)"/>
+<path id="Arco_Derecha" d="M323.7 455.92C323.7 319.14 360.18 150.45 461.39 86.62V501.51L323.7 455.92Z" fill="#4C86F5" fill-opacity="0.3"/>
+<path id="Circulo_Derecha" d="M487.83 496.95C523.082 496.95 551.66 468.372 551.66 433.12C551.66 397.868 523.082 369.29 487.83 369.29C452.578 369.29 424 397.868 424 433.12C424 468.372 452.578 496.95 487.83 496.95Z" fill="#9DB8FF" fill-opacity="0.35"/>
+<path id="Ola_Fondo" d="M68.39 428.56C150.45 419.44 241.64 446.8 323.7 506.07H461.39V831.59H68.39V428.56Z" fill="#3E7DF5" fill-opacity="0.45"/>
+<path id="Ola_Borde" d="M68.39 428.56C150.45 419.44 241.64 446.8 323.7 506.07" stroke-width="0.91" stroke="white" stroke-opacity="0.25"/>
+<path id="Brillo_Inferior" d="M287.23 831.59C341.94 775.06 414.89 747.7 461.39 729.47V831.59H287.23Z" fill="#6FA0FF" fill-opacity="0.35"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_23" x1="68.39" y1="0" x2="68.39" y2="852" gradientUnits="userSpaceOnUse">
+<stop stop-color="#0A2E8A"/>
+<stop offset="0.35" stop-color="#1F57D6"/>
+<stop offset="0.7" stop-color="#2268EC"/>
+<stop offset="1" stop-color="#2A6FF0"/>
+</linearGradient>
+<radialGradient id="paint1_radial_0_23" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(63.83 127.66) scale(63.83)">
+<stop stop-color="#33C3FF" stop-opacity="0.85"/>
+<stop offset="1" stop-color="#33C3FF" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>

@@ -6,7 +6,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 class RegisterScreen extends StatefulWidget {
   final FirebaseAuth? auth;
   final FirebaseFirestore? firestore;
-  const RegisterScreen({super.key, this.auth, this.firestore});
+  /// 'Paciente' o 'Psicólogo'; se elige en la pantalla de Bienvenida.
+  final String role;
+  const RegisterScreen({super.key, this.auth, this.firestore, this.role = 'Paciente'});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -32,7 +34,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool    _isLoading = false;
   bool    _obscure   = true;
   bool    _terms     = false;
-  String  _role      = 'Paciente';
 
   @override
   void dispose() {
@@ -49,7 +50,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     try {
       final auth  = widget.auth      ?? FirebaseAuth.instance;
       final db    = widget.firestore ?? FirebaseFirestore.instance;
-      final isPsi = _role == 'Psicólogo';
+      final isPsi = widget.role == 'Psicólogo';
 
       final cred = await auth.createUserWithEmailAndPassword(
         email: _emailCtrl.text.trim(), password: _passwordCtrl.text.trim());
@@ -58,7 +59,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await db.collection('users').doc(cred.user!.uid).set({
         'name'     : _nameCtrl.text.trim(),
         'email'    : cred.user!.email,
-        'role'     : _role,
+        'role'     : widget.role,
         'status'   : 'activo', // TODO: Cambiar a 'pendiente' cuando se cree el panel de administrador
         'createdAt': FieldValue.serverTimestamp(),
         if (isPsi) ...{
@@ -97,7 +98,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isPsi = _role == 'Psicólogo';
+    final isPsi = widget.role == 'Psicólogo';
 
     return Scaffold(
       backgroundColor: _bg,
@@ -135,18 +136,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
                     child: Column(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEEF2FF),
-                            borderRadius: BorderRadius.circular(16)),
-                          child: Row(children: [
-                            _rolePill('Paciente', Icons.self_improvement_rounded),
-                            _rolePill('Psicólogo', Icons.psychology_rounded),
-                          ]),
-                        ),
-                        const SizedBox(height: 24),
-
                         _field(ctrl: _nameCtrl, hint: 'Nombre completo',
                           icon: Icons.person_outline_rounded,
                           validator: (v) => v!.trim().isEmpty ? 'Requerido' : null),
@@ -280,33 +269,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _rolePill(String label, IconData icon) {
-    final isSel = _role == label;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _role = label),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(
-            color: isSel ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: isSel ? [BoxShadow(
-              color: Colors.black.withOpacity(0.06),
-              blurRadius: 6, offset: const Offset(0, 2))] : []),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, size: 16, color: isSel ? _primary : _textSub),
-            const SizedBox(width: 6),
-            Text(label, style: TextStyle(
-              fontSize: 13,
-              fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
-              color: isSel ? _primary : _textSub)),
-          ]),
         ),
       ),
     );

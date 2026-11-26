@@ -1,0 +1,89 @@
+# CalmSpace
+
+App Flutter + Firebase. Responder breve y en español.
+
+## Rediseño de autenticación (rama `rediseno-figma`)
+
+Figma: https://www.figma.com/design/f14YbmTowkgiylvqsedMzJ/CALMSPACE
+
+### Orden de pantallas
+
+| # | Pantalla | Nodo | Estado |
+|---|---|---|---|
+| 1 | Bienvenida | `6:2210` | Aprobada |
+| 2 | CrearCuenta (paciente) | `6:2346` | Siguiente (sesión nueva) |
+| 3 | Intereses | pedir enlace | Pendiente |
+| 4 | RegistroProfesional | pedir enlace | Pendiente |
+| 5 | PerfilProfesional | pedir enlace | Pendiente |
+| 6 | RecuperarContrasena | pedir enlace | Pendiente |
+
+### Forma de trabajo
+
+- Una pantalla a la vez; esperar la aprobación antes de pasar a la siguiente.
+- Pedir a Figma solo la pantalla en curso, para ahorrar llamadas.
+- Commit solo cuando el usuario apruebe. No hacer push ni abrir PR si no lo pide.
+- No incluir en commits los archivos generados de `linux/`, `macos/` y
+  `windows/` (solo cambian finales de línea).
+- Validar con `flutter analyze` (referencia: 0 errores, 167 avisos). No escribir
+  pruebas nuevas ni usar emulador; el usuario revisa lo visual. Correr pruebas
+  existentes solo si se toca lógica.
+- No inventar lógica: preguntar. Si un campo actual no aparece en Figma (como
+  teléfono), o uno de Figma no existe en el código, preguntar antes de quitarlo
+  o crearlo.
+- Se puede cambiar la navegación y la lógica descrita abajo; lo demás de
+  Firebase no se toca.
+
+### Archivos que la app usa (editar solo estos)
+
+- `lib/main.dart`
+- `lib/screens/auth/welcome_screen.dart`
+- `lib/screens/auth/login_screen.dart`
+- `lib/screens/register_screen.dart`
+- `lib/screens/home_screen.dart`
+
+No editar los duplicados sin uso: `lib/screens/login/`,
+`lib/screens/register/`, `lib/screens/home/`,
+`lib/screens/auth/register_screen.dart` (solo reexporta),
+`lib/screens/auth/pending_approval_screen.dart` y
+`lib/screens/pending_approval_screen.dart` (`main.dart` usa `_PendingScreen`).
+
+## Decisiones
+
+- Sin sesión y al cerrar sesión se muestra Bienvenida. "Crear una cuenta" en el
+  login lleva a Bienvenida.
+- El rol se elige en Bienvenida y se envía al registro; no hay selector de rol.
+- En ambos roles la cuenta se crea al terminar el paso 2.
+- Intereses se puede omitir; los intereses se guardan en el usuario.
+- Google: se deja como está ("Próximamente").
+- Términos y Privacidad: crear pantallas con texto provisional, marcado como
+  pendiente.
+- Los psicólogos nuevos quedan en `pendiente`. Se aprueban manualmente en
+  Firebase cambiando el estado a `activo` (no `aprobado`).
+- Bienvenida usa los iconos originales de Figma (no Flaticon) y el logo
+  `assets/images/logo_calmspace.svg` (nodo `30:2`), en blanco y volteado en
+  vertical como en Figma.
+- No cambiar todavía el icono del lanzador.
+
+## Pendientes
+
+- **Al hacer el registro del psicólogo**, corregir:
+  1. Editar perfil nunca debe cambiar el `status` (hoy
+     `edit_profile_screen.dart` guarda `activo` por el valor por defecto de
+     `UserProfile`).
+  2. Un psicólogo recién registrado no debe ver el inicio antes de "Cuenta en
+     revisión" (`main.dart` puede consultar el usuario antes de que se guarde).
+- **Reglas de Firestore:** no publicarlas todavía; revisarlas junto con el botón
+  de datos de prueba del catálogo (`SeedData.injectDummyPsychologists`). Las
+  reglas no están en el repositorio.
+- **Login:** por ahora sin cambios visuales.
+
+## Notas
+
+- El registro todavía guarda `status: 'activo'` también para psicólogos.
+- El logo anterior sigue en el login y el registro (`i.postimg.cc`). El icono del
+  lanzador de Android es el de Flutter.
+- `assets/images/welcome/icono_hojas.svg` ya no se usa.
+- `test/screens/register_screen_test.dart` prueba el registro duplicado, no el
+  que usa la app.
+- El aviso `unhandled element <filter/>` viene de `tarjeta.svg`; la sombra se
+  replica en Flutter.

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'providers/psychologist_provider.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/auth/welcome_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/profile/view_profile_screen.dart';
@@ -51,7 +52,11 @@ class CalmSpaceApp extends StatelessWidget {
         ),
         routes: {
           '/login': (context) => const LoginScreen(),
-          '/register': (context) => const RegisterScreen(),
+          // El rol llega desde la pantalla de Bienvenida.
+          '/register': (context) => RegisterScreen(
+                role: ModalRoute.of(context)?.settings.arguments as String? ??
+                    'Paciente',
+              ),
           '/psicologos': (context) => const PsychologistCatalogScreen(),
           '/historial-citas': (context) => const AppointmentHistoryScreen(),
           '/disponibilidad': (context) =>
@@ -74,7 +79,7 @@ class CalmSpaceApp extends StatelessWidget {
             }
 
             if (!snapshot.hasData || snapshot.data == null) {
-              return const LoginScreen();
+              return const WelcomeScreen();
             }
 
             final uid = snapshot.data!.uid;
