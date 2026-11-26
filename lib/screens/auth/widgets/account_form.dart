@@ -11,6 +11,11 @@ const String _assets = 'assets/images/register';
 const Color _fieldBg = Color(0xFFEEF2F9);
 const Color _green = Color(0xFF1BA383);
 
+final RegExp _emailFormat = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+/// Formato `nombre@dominio.com`.
+bool isValidEmail(String email) => _emailFormat.hasMatch(email.trim());
+
 void showAuthError(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
@@ -57,13 +62,11 @@ class AccountFields extends StatefulWidget {
 }
 
 class _AccountFieldsState extends State<AccountFields> {
-  static final RegExp _emailFormat = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-
   bool _obscure = true;
 
   AccountControllers get _data => widget.controllers;
 
-  bool get _emailOk => _emailFormat.hasMatch(_data.email.text.trim());
+  bool get _emailOk => isValidEmail(_data.email.text);
 
   bool get _confirmOk =>
       _data.password.text.length >= 6 &&

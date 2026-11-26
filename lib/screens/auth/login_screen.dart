@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'forgot_password_screen.dart';
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -75,78 +77,13 @@ class _LoginScreenState extends State<LoginScreen> {
     ),
   );
 
-  void _showForgotPasswordDialog() {
-    final resetEmailCtrl = TextEditingController(text: _emailCtrl.text.trim());
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Recuperar contraseña',
-          style: GoogleFonts.inter(fontWeight: FontWeight.bold, fontSize: 18, color: _titleDark),
+  void _openForgotPassword() => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              ForgotPasswordScreen(initialEmail: _emailCtrl.text.trim()),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Ingresa tu correo para recibir un enlace de restablecimiento:',
-              style: GoogleFonts.inter(fontSize: 13, color: _subtitleGrey),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: resetEmailCtrl,
-              keyboardType: TextInputType.emailAddress,
-              style: GoogleFonts.inter(fontSize: 14, color: _titleDark),
-              decoration: InputDecoration(
-                hintText: 'correo@ejemplo.com',
-                hintStyle: GoogleFonts.inter(fontSize: 14, color: _mutedGrey),
-                prefixIcon: const Icon(Icons.mail_outline_rounded, color: _primaryBlue, size: 20),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancelar', style: GoogleFonts.inter(color: _subtitleGrey)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final email = resetEmailCtrl.text.trim();
-              if (email.isEmpty || !email.contains('@')) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Ingresa un correo válido')),
-                );
-                return;
-              }
-              Navigator.pop(ctx);
-              try {
-                await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Enlace enviado a $email'),
-                      backgroundColor: const Color(0xFF10B981),
-                    ),
-                  );
-                }
-              } catch (_) {
-                if (mounted) _err('No se pudo enviar el correo de recuperación.');
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _primaryBlue,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: Text('Enviar', style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-  }
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -446,7 +383,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     Align(
                                       alignment: Alignment.centerRight,
                                       child: GestureDetector(
-                                        onTap: _showForgotPasswordDialog,
+                                        onTap: _openForgotPassword,
                                         child: Text(
                                           '¿Olvidaste tu contraseña?',
                                           style: GoogleFonts.inter(

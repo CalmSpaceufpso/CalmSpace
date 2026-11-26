@@ -281,6 +281,7 @@ class AuthPrimaryButton extends StatelessWidget {
     this.fontSize = 17.32,
     this.isLoading = false,
     this.showArrow = true,
+    this.loadingLabel = 'Creando tu cuenta',
   });
 
   final String label;
@@ -289,6 +290,9 @@ class AuthPrimaryButton extends StatelessWidget {
   final double fontSize;
   final bool isLoading;
   final bool showArrow;
+
+  /// Texto que anuncian los lectores de pantalla mientras carga.
+  final String loadingLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -318,13 +322,13 @@ class AuthPrimaryButton extends StatelessWidget {
           child: SizedBox(
             height: height,
             child: isLoading
-                ? const Center(
+                ? Center(
                     child: SizedBox.square(
                       dimension: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.5,
                         color: Colors.white,
-                        semanticsLabel: 'Creando tu cuenta',
+                        semanticsLabel: loadingLabel,
                       ),
                     ),
                   )
