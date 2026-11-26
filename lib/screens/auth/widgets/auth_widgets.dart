@@ -161,8 +161,13 @@ class AuthStepHeader extends StatelessWidget {
     required this.secondBarWidth,
     required this.barGap,
     required this.secondBarActive,
+    this.badge,
+    this.badgeOffset = 0,
   });
 
+  /// Etiqueta opcional centrada entre la barra y el título.
+  final Widget? badge;
+  final double badgeOffset;
   final String stepLabel;
   final String title;
   final double titleSize;
@@ -236,6 +241,13 @@ class AuthStepHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (badge != null)
+            Positioned(
+              left: 16,
+              right: 16,
+              top: top + badgeOffset,
+              child: Center(child: badge),
+            ),
           Positioned(
             left: 16,
             right: 16,

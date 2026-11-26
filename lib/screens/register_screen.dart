@@ -60,7 +60,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
         'name'     : _nameCtrl.text.trim(),
         'email'    : cred.user!.email,
         'role'     : widget.role,
-        'status'   : 'activo', // TODO: Cambiar a 'pendiente' cuando se cree el panel de administrador
+        // Los psicólogos se aprueban a mano en Firebase cambiando a 'activo'.
+        'status'   : isPsi ? 'pendiente' : 'activo',
         'createdAt': FieldValue.serverTimestamp(),
         if (isPsi) ...{
           if (_licenseCtrl.text.isNotEmpty) 'license': _licenseCtrl.text.trim(),

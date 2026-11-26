@@ -125,10 +125,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         description: isPsi ? _descCtrl.text.trim() : null,
         contactPhone: isPsi ? _contactPhoneCtrl.text.trim() : null,
       );
+      // Editar el perfil nunca cambia el estado de la cuenta.
       await FirebaseFirestore.instance
           .collection('users')
           .doc(uid)
-          .set(profile.toMap(), SetOptions(merge: true));
+          .set(profile.toMap()..remove('status'), SetOptions(merge: true));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Perfil guardado'), backgroundColor: Color(0xFF6BAE8E)),
