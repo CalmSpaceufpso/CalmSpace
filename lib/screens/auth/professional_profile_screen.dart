@@ -12,9 +12,12 @@ import 'package:image_picker/image_picker.dart';
 import '../../models/user_profile.dart';
 import 'widgets/account_form.dart';
 import 'widgets/auth_widgets.dart';
+import '../../widgets/calm_icon.dart';
+import '../../theme/calm_theme.dart';
+import '../../widgets/calm_chip.dart';
 
-const Color _fieldBg = Color(0xFFEEF2F9);
-const Color _softBlue = Color(0xFFDCE8FB);
+const Color _fieldBg = CalmColors.fill;
+const Color _softBlue = CalmColors.tint;
 const int _descriptionLimit = 280;
 
 /// Áreas de atención, en el orden en que se muestran y se guardan.
@@ -229,8 +232,6 @@ class _ProfessionalProfileScreenState extends State<ProfessionalProfileScreen> {
                 _inset(
                   AuthPrimaryButton(
                     label: 'Enviar solicitud',
-                    height: 48.5,
-                    fontSize: 17,
                     showArrow: false,
                     isLoading: _isLoading,
                     onPressed: _isLoading ? null : _submit,
@@ -287,7 +288,8 @@ class _ProfessionalProfileScreenState extends State<ProfessionalProfileScreen> {
           hint: '',
           icon: const Icon(Icons.work_outline_rounded,
               color: authBlue, size: 23),
-        ).copyWith(contentPadding: const EdgeInsets.symmetric(vertical: 13)),
+          filled: _data.specialty != null,
+        ).copyWith(contentPadding: const EdgeInsets.symmetric(vertical: 16)),
         items: [
           for (final specialty in psychologySpecialties)
             DropdownMenuItem(
@@ -295,7 +297,7 @@ class _ProfessionalProfileScreenState extends State<ProfessionalProfileScreen> {
               child: Text(specialty, overflow: TextOverflow.ellipsis),
             ),
         ],
-        onChanged: (value) => _data.specialty = value,
+        onChanged: (value) => setState(() => _data.specialty = value),
         validator: (value) =>
             value == null ? 'Selecciona tu especialidad' : null,
       ),
@@ -307,8 +309,7 @@ class _ProfessionalProfileScreenState extends State<ProfessionalProfileScreen> {
         AuthField(
           controller: _data.license,
           hint: 'Ingresa tu número',
-          icon: const Icon(Icons.verified_user_outlined,
-              color: Color(0xFF0A2A6B), size: 23),
+          icon: const CalmIcon('escudo', color: Color(0xFF0A2A6B), size: 23),
           keyboardType: TextInputType.number,
           validator: (v) =>
               (v ?? '').trim().isEmpty ? 'Requerido para verificación' : null,
@@ -319,11 +320,14 @@ class _ProfessionalProfileScreenState extends State<ProfessionalProfileScreen> {
     return _labeled(
       'Descripción breve',
       Container(
+        // Multilínea de la guía: 120 de alto como mínimo.
+        constraints: const BoxConstraints(minHeight: 120),
         decoration: BoxDecoration(
           color: _fieldBg,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(CalmRadius.field),
+          border: Border.all(color: CalmColors.border),
         ),
-        padding: const EdgeInsets.fromLTRB(18, 12, 11, 6),
+        padding: const EdgeInsets.fromLTRB(18, 14, 11, 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -368,7 +372,7 @@ class _ProfessionalProfileScreenState extends State<ProfessionalProfileScreen> {
                       '${value.text.characters.length}/$_descriptionLimit',
                       textAlign: TextAlign.right,
                       style: GoogleFonts.inter(
-                          fontSize: 13, color: const Color(0xFF8A97AB)),
+                          fontSize: 12, color: CalmColors.textFaint),
                     ),
                   ),
                 ],
@@ -393,8 +397,8 @@ class _ProfessionalProfileScreenState extends State<ProfessionalProfileScreen> {
         child: Row(
           children: [
             for (final (index, area) in _areaOptions.indexed) ...[
-              if (index > 0) const SizedBox(width: 4.7),
-              _AreaChip(
+              if (index > 0) const SizedBox(width: 8),
+              CalmFilterChip(
                 label: area,
                 selected: _data.areas.contains(area),
                 onTap: () => setState(() {
@@ -442,8 +446,7 @@ class _PhotoPicker extends StatelessWidget {
                         child: photo == null
                             ? const ColoredBox(
                                 color: Color(0xFFE9F1FD),
-                                child: Icon(Icons.photo_camera_outlined,
-                                    color: authBlue, size: 34),
+                                child: CalmIcon('camara', size: 34),
                               )
                             : Image.memory(
                                 base64Decode(photo.split(',').last),
@@ -509,63 +512,6 @@ class _DashedCirclePainter extends CustomPainter {
   bool shouldRepaint(_DashedCirclePainter oldDelegate) => false;
 }
 
-class _AreaChip extends StatelessWidget {
-  const _AreaChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        // Margen vertical para ampliar la zona táctil.
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Container(
-            height: 28.5,
-            padding: const EdgeInsets.symmetric(horizontal: 9),
-            decoration: BoxDecoration(
-              color: selected ? const Color(0xFFEEF4FF) : _fieldBg,
-              borderRadius: BorderRadius.circular(14.25),
-              border: Border.all(
-                color: selected ? authBlue : Colors.transparent,
-                width: 1.14,
-              ),
-            ),
-            child: Row(
-              children: [
-                Text(
-                  label,
-                  style: GoogleFonts.inter(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? authBlue : authDark,
-                    height: 1.21,
-                  ),
-                ),
-                if (selected) ...[
-                  const SizedBox(width: 8),
-                  const AuthCheck(size: 12),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _VerificationNotice extends StatelessWidget {
   const _VerificationNotice();
 
@@ -579,7 +525,7 @@ class _VerificationNotice extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.verified_user_outlined, color: authBlue, size: 32),
+          const CalmIcon('escudo', size: 32),
           const SizedBox(width: 13),
           const SizedBox(
             width: 1,

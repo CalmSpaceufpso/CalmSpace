@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'widgets/auth_widgets.dart';
+import '../../theme/calm_theme.dart';
 
 const String _assets = 'assets/images/interests';
 
@@ -194,8 +195,6 @@ class _InterestsScreenState extends State<InterestsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 3),
               child: AuthPrimaryButton(
                 label: 'Comenzar',
-                height: 56.5,
-                fontSize: 18.22,
                 isLoading: _busy == _Action.start,
                 onPressed:
                     busy ? null : () => _createAccount(_Action.start),
@@ -265,7 +264,7 @@ class _InterestCard extends StatelessWidget {
       selected: selected,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFE9F1FD) : Colors.white,
+          color: selected ? CalmColors.tint : Colors.white,
           borderRadius: radius,
           border: Border.all(
             color: selected ? authBlue : Colors.transparent,

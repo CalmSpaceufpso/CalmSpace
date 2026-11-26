@@ -8,15 +8,15 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class MoodData {
   static const moods = [
     MoodInfo(0, Icons.sentiment_very_dissatisfied_rounded,
-        Color(0xFFEF4444), Color(0xFFFF8A80), 'Mal'),
+        Color(0xFFEF4444), Color(0xFFFF8A80), 'Muy mal'),
     MoodInfo(1, Icons.sentiment_dissatisfied_rounded,
-        Color(0xFFF97316), Color(0xFFFFAB40), 'No muy bien'),
+        Color(0xFFF97316), Color(0xFFFFAB40), 'Mal'),
     MoodInfo(2, Icons.sentiment_neutral_rounded,
-        Color(0xFFF59E0B), Color(0xFFFFD740), 'Más o menos'),
+        Color(0xFFF59E0B), Color(0xFFFFD740), 'Regular'),
     MoodInfo(3, Icons.sentiment_satisfied_rounded,
         Color(0xFF84CC16), Color(0xFFCCFF90), 'Bien'),
     MoodInfo(4, Icons.sentiment_very_satisfied_rounded,
-        Color(0xFF22C55E), Color(0xFF69F0AE), 'Genial'),
+        Color(0xFF22C55E), Color(0xFF69F0AE), 'Excelente'),
   ];
 
   static String todayKey() {
@@ -57,7 +57,6 @@ class MoodData {
         .doc(uid)
         .collection('moods')
         .where('date', isEqualTo: today)
-        .orderBy('timestamp', descending: true)
         .get();
 
     // También buscar el formato viejo (doc con ID = fecha)
@@ -73,6 +72,11 @@ class MoodData {
     for (final doc in snap.docs) {
       results.add(doc.data());
     }
+    // Más recientes primero. Se ordena aquí porque combinar el filtro por
+    // fecha con orderBy exigiría un índice compuesto en Firestore.
+    int minutes(Map<String, dynamic> e) =>
+        (e['hour'] as int? ?? 0) * 60 + (e['minute'] as int? ?? 0);
+    results.sort((a, b) => minutes(b).compareTo(minutes(a)));
 
     // Si hay un doc con formato viejo y no hay resultados nuevos, incluirlo
     if (oldDoc.exists && results.isEmpty) {

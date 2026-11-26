@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../widgets/calm_icon.dart';
+import '../../../theme/calm_theme.dart';
 
-const Color authBlue = Color(0xFF1F5FE0);
-const Color authDark = Color(0xFF0B1F3A);
-const Color authGrey = Color(0xFF5B6B82);
+const Color authBlue = CalmColors.primary;
+const Color authDark = CalmColors.text;
+const Color authGrey = CalmColors.textSecondary;
 
 /// Fondo azul, cabecera y hoja clara con desplazamiento.
 class AuthStepLayout extends StatelessWidget {
@@ -66,8 +68,8 @@ class AuthStepLayout extends StatelessWidget {
                             Expanded(
                               child: Container(
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFF8FAFD),
-                                  borderRadius: BorderRadius.circular(27.35),
+                                  color: CalmColors.background,
+                                  borderRadius: BorderRadius.circular(CalmRadius.sheet),
                                   boxShadow: const [
                                     BoxShadow(
                                       color: Color(0x1F001A66),
@@ -271,23 +273,22 @@ class AuthStepHeader extends StatelessWidget {
   }
 }
 
-/// Botón azul con flecha. Con [onPressed] nulo queda deshabilitado.
-class AuthPrimaryButton extends StatelessWidget {
+/// Botón principal de la guía: 56 de alto, degradado y sombra. Con
+/// [onPressed] nulo y sin cargar queda deshabilitado.
+class AuthPrimaryButton extends StatefulWidget {
   const AuthPrimaryButton({
     super.key,
     required this.label,
     required this.onPressed,
-    this.height = 48.33,
-    this.fontSize = 17.32,
     this.isLoading = false,
     this.showArrow = true,
     this.loadingLabel = 'Creando tu cuenta',
   });
 
+  static const double height = 56;
+
   final String label;
   final VoidCallback? onPressed;
-  final double height;
-  final double fontSize;
   final bool isLoading;
   final bool showArrow;
 
@@ -295,61 +296,76 @@ class AuthPrimaryButton extends StatelessWidget {
   final String loadingLabel;
 
   @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(height / 2);
+  State<AuthPrimaryButton> createState() => _AuthPrimaryButtonState();
+}
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF2F6FEF), authBlue],
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x4D1F5FE0),
-            offset: Offset(0, 3.65),
-            blurRadius: 16.42,
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onPressed,
+class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(CalmRadius.button);
+    final disabled = widget.onPressed == null && !widget.isLoading;
+
+    return Semantics(
+      button: true,
+      enabled: !disabled,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           borderRadius: radius,
-          child: SizedBox(
-            height: height,
-            child: isLoading
-                ? Center(
-                    child: SizedBox.square(
-                      dimension: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: Colors.white,
-                        semanticsLabel: loadingLabel,
-                      ),
-                    ),
-                  )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        label,
-                        style: GoogleFonts.inter(
-                          fontSize: fontSize,
-                          fontWeight: FontWeight.w700,
+          color: disabled ? CalmColors.primaryDisabled : null,
+          gradient: disabled
+              ? null
+              : _pressed
+                  ? const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        CalmColors.primaryPressedTop,
+                        CalmColors.primaryPressedBottom,
+                      ],
+                    )
+                  : calmPrimaryGradient,
+          boxShadow: disabled ? null : CalmShadows.button,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: widget.onPressed,
+            onHighlightChanged: (value) => setState(() => _pressed = value),
+            borderRadius: radius,
+            child: SizedBox(
+              height: AuthPrimaryButton.height,
+              child: widget.isLoading
+                  ? Center(
+                      child: SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
                           color: Colors.white,
+                          semanticsLabel: widget.loadingLabel,
                         ),
                       ),
-                      if (showArrow) ...[
-                        const SizedBox(width: 11),
-                        SvgPicture.asset(
-                            'assets/images/register/flecha_continuar.svg'),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          widget.label,
+                          style: GoogleFonts.inter(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                        if (widget.showArrow) ...[
+                          const SizedBox(width: 11),
+                          SvgPicture.asset(
+                              'assets/images/register/flecha_continuar.svg'),
+                        ],
                       ],
-                    ],
-                  ),
+                    ),
+            ),
           ),
         ),
       ),
@@ -357,7 +373,7 @@ class AuthPrimaryButton extends StatelessWidget {
   }
 }
 
-/// Check de validación o selección: círculo azul con check blanco (22 px).
+/// Check de validación o selección: círculo aqua con check blanco (22 px).
 class AuthCheck extends StatelessWidget {
   const AuthCheck({super.key, this.semanticLabel, this.size = 22});
 
@@ -370,9 +386,10 @@ class AuthCheck extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(color: authBlue, shape: BoxShape.circle),
-      child: Icon(
-        Icons.check_rounded,
+      decoration: const BoxDecoration(
+          color: CalmColors.aqua, shape: BoxShape.circle),
+      child: CalmIcon(
+        'check',
         size: size * 14 / 22,
         color: Colors.white,
         semanticLabel: semanticLabel,

@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'professional_profile_screen.dart';
 import 'widgets/account_form.dart';
 import 'widgets/auth_widgets.dart';
+import '../../widgets/calm_icon.dart';
 
 /// Registro de psicólogo, paso 1 de 2 (diseño "RegistroProfesional", #6:2566).
 /// Las medidas salen de una captura del diseño y de CrearCuenta.
@@ -102,8 +103,6 @@ class _ProfessionalSignUpScreenState extends State<ProfessionalSignUpScreen> {
             const SizedBox(height: 20),
             AuthPrimaryButton(
               label: 'Continuar',
-              height: 53.5,
-              fontSize: 18,
               onPressed: _continue,
             ),
             const SizedBox(height: 30),
@@ -137,18 +136,18 @@ class _FeaturesRow extends StatelessWidget {
         children: [
           Expanded(
             child: _Feature(
-              icon: Icons.calendar_today_outlined,
+              icon: 'agenda',
               label: 'Agenda propia',
             ),
           ),
           divider,
           Expanded(
-            child: _Feature(icon: Icons.forum_outlined, label: 'Chat seguro'),
+            child: _Feature(icon: 'mensajes', label: 'Chat seguro'),
           ),
           divider,
           Expanded(
             child: _Feature(
-              icon: Icons.bar_chart_rounded,
+              icon: 'grafica',
               label: 'Métricas',
               highlighted: true,
             ),
@@ -166,7 +165,7 @@ class _Feature extends StatelessWidget {
     this.highlighted = false,
   });
 
-  final IconData icon;
+  final String icon;
   final String label;
 
   /// El diseño pone un recuadro azul claro detrás del icono de métricas.
@@ -189,7 +188,7 @@ class _Feature extends StatelessWidget {
                     borderRadius: BorderRadius.circular(7),
                   )
                 : null,
-            child: Icon(icon, color: authBlue, size: highlighted ? 26 : 28),
+            child: CalmIcon(icon, size: highlighted ? 26 : 28),
           ),
           const SizedBox(height: 4),
           FittedBox(

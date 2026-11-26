@@ -7,6 +7,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'widgets/account_form.dart';
 import 'widgets/auth_widgets.dart';
+import '../../widgets/calm_icon.dart';
+import '../../theme/calm_theme.dart';
 
 /// Recuperar contraseña (diseño "RecuperarContrasena").
 /// Las medidas salen de una captura del diseño de 393 x 852.
@@ -155,8 +157,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       const SizedBox(height: 21.5),
       AuthPrimaryButton(
         label: 'Enviar enlace',
-        height: 56,
-        fontSize: 18.4,
         showArrow: false,
         isLoading: _isSending,
         loadingLabel: 'Enviando el enlace',
@@ -167,7 +167,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         child: TextButton.icon(
           onPressed: () => Navigator.maybePop(context),
           style: TextButton.styleFrom(foregroundColor: authBlue),
-          icon: const Icon(Icons.arrow_back_rounded, size: 20),
+          icon: const CalmIcon('atras', size: 20),
           label: Padding(
             padding: const EdgeInsets.only(left: 6),
             child: Text(
@@ -186,70 +186,23 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Widget _emailField() {
-    OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: BorderSide(color: color, width: width),
-        );
-
-    return Stack(
-      children: [
-        // La sombra solo rodea la caja, no el mensaje de error.
-        const Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 60,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.all(Radius.circular(30)),
-              boxShadow: [
-                BoxShadow(
-                  color: Color(0x1F1F5FE0),
-                  offset: Offset(0, 3),
-                  blurRadius: 14,
-                ),
-              ],
-            ),
-          ),
-        ),
-        TextFormField(
-          controller: _email,
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.send,
-          autofillHints: const [AutofillHints.email],
-          autocorrect: false,
-          onChanged: (_) {
-            if (_sent) setState(() => _sent = false);
-          },
-          onFieldSubmitted: (_) => _send(),
-          style: GoogleFonts.inter(fontSize: 15.5, color: authDark),
-          validator: (v) {
-            if ((v ?? '').trim().isEmpty) return 'Requerido';
-            if (!isValidEmail(v!)) return 'Correo inválido';
-            return null;
-          },
-          decoration: authInputDecoration(
-            hint: 'Correo electrónico',
-            icon: const Icon(Icons.mail_outline_rounded,
-                color: authBlue, size: 28),
-          ).copyWith(
-            hintStyle: GoogleFonts.inter(fontSize: 15.5, color: authGrey),
-            fillColor: const Color(0xFFF3F7FE),
-            contentPadding: const EdgeInsets.symmetric(vertical: 19),
-            prefixIconConstraints:
-                const BoxConstraints(minWidth: 64.5, minHeight: 60),
-            prefixIcon: const Padding(
-              padding: EdgeInsets.only(left: 17, right: 19.5),
-              child: Icon(Icons.mail_outline_rounded,
-                  color: authBlue, size: 28),
-            ),
-            suffixIconConstraints:
-                const BoxConstraints(minWidth: 16, minHeight: 60),
-            enabledBorder: border(authBlue, 1.2),
-            focusedBorder: border(authBlue, 1.8),
-          ),
-        ),
-      ],
+    return AuthField(
+      controller: _email,
+      hint: 'Correo electrónico',
+      icon: const CalmIcon('correo', size: 23),
+      keyboardType: TextInputType.emailAddress,
+      textInputAction: TextInputAction.send,
+      autofillHints: const [AutofillHints.email],
+      autocorrect: false,
+      onChanged: (_) {
+        if (_sent) setState(() => _sent = false);
+      },
+      onSubmitted: (_) => _send(),
+      validator: (v) {
+        if ((v ?? '').trim().isEmpty) return 'Requerido';
+        if (!isValidEmail(v!)) return 'Correo inválido';
+        return null;
+      },
     );
   }
 }
@@ -263,14 +216,14 @@ class _BackButton extends StatelessWidget {
       button: true,
       label: 'Volver',
       child: Material(
-        color: const Color(0xFFE5ECF8),
+        color: CalmColors.tint,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: () => Navigator.maybePop(context),
           child: const SizedBox.square(
             dimension: 40,
-            child: Icon(Icons.arrow_back_rounded, color: authDark, size: 22),
+            child: CalmIcon('atras', color: authDark, size: 22),
           ),
         ),
       ),
@@ -298,9 +251,8 @@ class _SentNotice extends StatelessWidget {
               width: 32,
               height: 32,
               decoration: const BoxDecoration(
-                  color: Color(0xFF1BA383), shape: BoxShape.circle),
-              child: const Icon(Icons.check_rounded,
-                  color: Colors.white, size: 22),
+                  color: CalmColors.aqua, shape: BoxShape.circle),
+              child: const CalmIcon('check', color: Colors.white, size: 22),
             ),
             const SizedBox(width: 17),
             Expanded(
@@ -309,7 +261,7 @@ class _SentNotice extends StatelessWidget {
                 'minutos',
                 style: GoogleFonts.inter(
                   fontSize: 14,
-                  color: const Color(0xFF17806A),
+                  color: CalmColors.successText,
                   height: 1.3,
                 ),
               ),
@@ -330,7 +282,7 @@ class _Illustration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget tile(double side, double radius, IconData icon, double iconSize) =>
+    Widget tile(double side, double radius, String icon, double iconSize) =>
         Container(
           width: side,
           height: side,
@@ -339,7 +291,7 @@ class _Illustration extends StatelessWidget {
             borderRadius: BorderRadius.circular(radius),
             boxShadow: const [_shadow],
           ),
-          child: Icon(icon, color: authBlue, size: iconSize),
+          child: CalmIcon(icon, size: iconSize),
         );
 
     return ExcludeSemantics(
@@ -371,19 +323,18 @@ class _Illustration extends StatelessWidget {
                   shape: BoxShape.circle,
                   boxShadow: [_shadow],
                 ),
-                child: const Icon(Icons.lock_outline_rounded,
-                    color: authBlue, size: 72),
+                child: const CalmIcon('candado', size: 72),
               ),
             ),
             Positioned(
               left: 2.6,
               top: 9.5,
-              child: tile(56.5, 17, Icons.mail_outline_rounded, 47),
+              child: tile(56.5, 17, 'correo', 47),
             ),
             Positioned(
               left: 151.6,
               top: 114.5,
-              child: tile(48, 15, Icons.check_rounded, 42),
+              child: tile(48, 15, 'check', 42),
             ),
             const Positioned.fill(
               child: CustomPaint(painter: _SparksPainter()),

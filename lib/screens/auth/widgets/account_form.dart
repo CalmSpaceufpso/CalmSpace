@@ -6,10 +6,10 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../legal_screen.dart';
 import 'auth_widgets.dart';
+import '../../../widgets/calm_icon.dart';
+import '../../../theme/calm_theme.dart';
 
 const String _assets = 'assets/images/register';
-const Color _fieldBg = Color(0xFFEEF2F9);
-const Color _green = Color(0xFF1BA383);
 
 final RegExp _emailFormat = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -21,7 +21,7 @@ void showAuthError(BuildContext context, String message) {
     SnackBar(
       content:
           Text(message, style: GoogleFonts.inter(fontWeight: FontWeight.w500)),
-      backgroundColor: Colors.redAccent,
+      backgroundColor: CalmColors.coral,
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     ),
@@ -96,6 +96,7 @@ class _AccountFieldsState extends State<AccountFields> {
           icon: SvgPicture.asset('$_assets/icono_correo.svg'),
           keyboardType: TextInputType.emailAddress,
           onChanged: (_) => setState(() {}),
+          valid: _emailOk,
           suffix: _emailOk ? const _ValidMark() : null,
           validator: (v) {
             if ((v ?? '').trim().isEmpty) return 'Requerido';
@@ -127,7 +128,7 @@ class _AccountFieldsState extends State<AccountFields> {
                   ? SvgPicture.asset('$_assets/icono_ocultar.svg',
                       semanticsLabel: 'Mostrar contraseña')
                   // El diseño solo trae el icono de contraseña oculta.
-                  : const Icon(Icons.visibility_outlined,
+                  : const CalmIcon('ojo',
                       color: authGrey,
                       size: 23,
                       semanticLabel: 'Ocultar contraseña'),
@@ -145,6 +146,7 @@ class _AccountFieldsState extends State<AccountFields> {
           icon: SvgPicture.asset('$_assets/icono_contrasena.svg'),
           obscureText: _obscure,
           onChanged: (_) => setState(() {}),
+          valid: _confirmOk,
           suffix: _confirmOk ? const _ValidMark() : null,
           validator: (v) {
             if ((v ?? '').isEmpty) return 'Confirma tu contraseña';
@@ -159,8 +161,9 @@ class _AccountFieldsState extends State<AccountFields> {
   }
 }
 
-/// Campo redondeado del registro.
-class AuthField extends StatelessWidget {
+/// Campo de la guía: 56 de alto y radio 16, con estados de foco, lleno,
+/// error y correcto.
+class AuthField extends StatefulWidget {
   const AuthField({
     super.key,
     required this.controller,
@@ -168,63 +171,139 @@ class AuthField extends StatelessWidget {
     required this.icon,
     required this.validator,
     this.suffix,
+    this.valid = false,
     this.obscureText = false,
     this.keyboardType,
     this.textCapitalization = TextCapitalization.none,
+    this.textInputAction,
+    this.autofillHints,
+    this.autocorrect = true,
     this.onChanged,
+    this.onSubmitted,
   });
+
+  static const double height = 56;
 
   final TextEditingController controller;
   final String hint;
   final Widget icon;
   final FormFieldValidator<String> validator;
   final Widget? suffix;
+
+  /// Marca el borde de correcto.
+  final bool valid;
   final bool obscureText;
   final TextInputType? keyboardType;
   final TextCapitalization textCapitalization;
+  final TextInputAction? textInputAction;
+  final Iterable<String>? autofillHints;
+  final bool autocorrect;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  State<AuthField> createState() => _AuthFieldState();
+}
+
+class _AuthFieldState extends State<AuthField> {
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_refresh);
+    widget.controller.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_refresh);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
-    return TextFormField(
-      controller: controller,
-      validator: validator,
-      onChanged: onChanged,
-      obscureText: obscureText,
-      keyboardType: keyboardType,
-      textCapitalization: textCapitalization,
-      style: GoogleFonts.inter(fontSize: 14.59, color: authDark),
-      decoration: authInputDecoration(hint: hint, icon: icon, suffix: suffix),
+    final focused = _focus.hasFocus;
+
+    return Stack(
+      children: [
+        // La sombra de foco rodea solo la caja, no el mensaje de error.
+        if (focused)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: AuthField.height,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(CalmRadius.field),
+                boxShadow: CalmShadows.button,
+              ),
+            ),
+          ),
+        TextFormField(
+          controller: widget.controller,
+          focusNode: _focus,
+          validator: widget.validator,
+          onChanged: widget.onChanged,
+          onFieldSubmitted: widget.onSubmitted,
+          obscureText: widget.obscureText,
+          keyboardType: widget.keyboardType,
+          textCapitalization: widget.textCapitalization,
+          textInputAction: widget.textInputAction,
+          autofillHints: widget.autofillHints,
+          autocorrect: widget.autocorrect,
+          style: GoogleFonts.inter(fontSize: 15, color: authDark),
+          decoration: authInputDecoration(
+            hint: widget.hint,
+            icon: widget.icon,
+            suffix: widget.suffix,
+            focused: focused,
+            filled: widget.controller.text.isNotEmpty,
+            valid: widget.valid,
+          ),
+        ),
+      ],
     );
   }
 }
 
-/// Aspecto de los campos del registro.
+/// Aspecto de los campos según su estado.
 InputDecoration authInputDecoration({
   required String hint,
   required Widget icon,
   Widget? suffix,
+  bool focused = false,
+  bool filled = false,
+  bool valid = false,
 }) {
-  OutlineInputBorder border([Color? color, double width = 1.4]) =>
+  OutlineInputBorder border(Color? color, [double width = 1]) =>
       OutlineInputBorder(
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(CalmRadius.field),
         borderSide: color == null
             ? BorderSide.none
             : BorderSide(color: color, width: width),
       );
 
+  final success = valid ? border(CalmColors.aqua, 1.5) : null;
+
   return InputDecoration(
     visualDensity: VisualDensity.standard,
     hintText: hint,
-    hintStyle: GoogleFonts.inter(fontSize: 14.59, color: authGrey),
+    hintStyle: GoogleFonts.inter(fontSize: 15, color: CalmColors.textFaint),
     filled: true,
-    fillColor: _fieldBg,
+    fillColor: focused ? Colors.white : CalmColors.fill,
     hoverColor: Colors.transparent,
-    contentPadding: const EdgeInsets.symmetric(vertical: 14),
-    prefixIconConstraints:
-        const BoxConstraints(minWidth: 59.3, minHeight: 50),
+    contentPadding: const EdgeInsets.symmetric(vertical: 17),
+    prefixIconConstraints: const BoxConstraints(
+        minWidth: 56, minHeight: AuthField.height),
     prefixIcon: SizedBox(
-      width: 59.3,
+      width: 56,
       child: Align(
         alignment: Alignment.centerLeft,
         child: Padding(
@@ -233,12 +312,16 @@ InputDecoration authInputDecoration({
         ),
       ),
     ),
-    suffixIconConstraints: const BoxConstraints(minWidth: 16, minHeight: 50),
+    suffixIconConstraints:
+        const BoxConstraints(minWidth: 16, minHeight: AuthField.height),
     suffixIcon: suffix ?? const SizedBox(width: 16),
-    enabledBorder: border(),
-    focusedBorder: border(authBlue, 1.8),
-    errorBorder: border(Colors.redAccent, 1.2),
-    focusedErrorBorder: border(Colors.redAccent, 1.6),
+    // Lleno y sin foco: relleno sin borde.
+    enabledBorder:
+        success ?? border(filled ? null : CalmColors.border),
+    focusedBorder: success ?? border(CalmColors.primary, 2),
+    errorBorder: border(CalmColors.coral, 1.5),
+    focusedErrorBorder: border(CalmColors.coral, 1.5),
+    errorStyle: GoogleFonts.inter(fontSize: 12, color: CalmColors.coral),
   );
 }
 
@@ -258,7 +341,7 @@ class _SuffixSlot extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(right: rightInset),
       child: SizedBox(
-        height: 50,
+        height: AuthField.height,
         child: Center(widthFactor: 1, child: child),
       ),
     );
@@ -283,7 +366,7 @@ class _StrengthBar extends StatelessWidget {
     Color(0xFF3A67E0),
     Color(0xFF2F7DF0),
     Color(0xFF2BB8E0),
-    _green,
+    CalmColors.aqua,
   ];
 
   int get _score => [
@@ -313,10 +396,10 @@ class _StrengthBar extends StatelessWidget {
           for (var i = 0; i < 4; i++) ...[
             Expanded(
               child: Container(
-                height: 7.29,
+                height: 8,
                 decoration: BoxDecoration(
-                  color: i < score ? _colors[i] : const Color(0xFFE6EAF2),
-                  borderRadius: BorderRadius.circular(3.65),
+                  color: i < score ? _colors[i] : CalmColors.emptyBar,
+                  borderRadius: BorderRadius.circular(4),
                 ),
               ),
             ),
@@ -332,7 +415,7 @@ class _StrengthBar extends StatelessWidget {
               style: GoogleFonts.inter(
                 fontSize: 12.77,
                 fontWeight: FontWeight.w700,
-                color: score >= 3 ? _green : authGrey,
+                color: score >= 3 ? CalmColors.successText : authGrey,
                 height: 1.21,
               ),
             ),
@@ -388,15 +471,15 @@ class _TermsRowState extends State<TermsRow> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(1.2, 8, 11.8, 8),
               child: Container(
-                width: 20.97,
-                height: 20.97,
+                width: 24,
+                height: 24,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: accepted ? authBlue : Colors.white,
-                  borderRadius: BorderRadius.circular(4.56),
+                  borderRadius: BorderRadius.circular(7),
                   border: accepted
                       ? null
-                      : Border.all(color: const Color(0xFF8A97AB), width: 1.5),
+                      : Border.all(color: CalmColors.textFaint, width: 1.5),
                 ),
                 child: accepted
                     ? SvgPicture.asset('$_assets/casilla_check.svg')

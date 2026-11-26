@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'forgot_password_screen.dart';
+import '../../widgets/calm_icon.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -295,7 +296,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         hintStyle: GoogleFonts.inter(color: _subtitleGrey, fontSize: 14.5),
                                         prefixIcon: const Padding(
                                           padding: EdgeInsets.only(left: 16, right: 12),
-                                          child: Icon(Icons.mail_outline_rounded, color: _primaryBlue, size: 21),
+                                          child: CalmIcon('correo', color: _primaryBlue, size: 21),
                                         ),
                                         filled: true,
                                         fillColor: Colors.white,
@@ -337,16 +338,16 @@ class _LoginScreenState extends State<LoginScreen> {
                                         hintStyle: GoogleFonts.inter(color: _mutedGrey, fontSize: 14.5),
                                         prefixIcon: const Padding(
                                           padding: EdgeInsets.only(left: 16, right: 12),
-                                          child: Icon(Icons.lock_outline_rounded, color: _mutedGrey, size: 21),
+                                          child: CalmIcon('candado', color: _mutedGrey, size: 21),
                                         ),
                                         suffixIcon: Padding(
                                           padding: const EdgeInsets.only(right: 6),
                                           child: IconButton(
-                                            icon: Icon(
-                                              _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                                              color: _mutedGrey,
-                                              size: 20,
-                                            ),
+                                            // Falta un icono propio de ojo tachado.
+                                            icon: _obscure
+                                                ? const Icon(Icons.visibility_off_outlined,
+                                                    color: _mutedGrey, size: 20)
+                                                : const CalmIcon('ojo', color: _mutedGrey, size: 20),
                                             onPressed: () => setState(() => _obscure = !_obscure),
                                           ),
                                         ),
@@ -442,11 +443,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                                       ),
                                                     ),
                                                     const SizedBox(width: 8),
-                                                    const Icon(
-                                                      Icons.arrow_forward_rounded,
-                                                      color: Colors.white,
-                                                      size: 20,
-                                                    ),
+                                                    const CalmIcon('flecha', color: Colors.white, size: 20),
                                                   ],
                                                 ),
                                         ),
@@ -517,7 +514,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       children: [
-                                        const Icon(Icons.lock_outline_rounded, size: 14, color: _mutedGrey),
+                                        const CalmIcon('candado', size: 14, color: _mutedGrey),
                                         const SizedBox(width: 6),
                                         Text(
                                           'Tus datos están protegidos y son confidenciales',

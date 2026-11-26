@@ -82,6 +82,19 @@ No editar los duplicados sin uso: `lib/screens/login/`,
   vertical como en Figma.
 - No cambiar todavía el icono del lanzador.
 
+## Diseño
+
+Para cambios visuales, sigue DESIGN.md (`assets/images/DESIGN.md`). Colores,
+sombras y radios están en `lib/theme/calm_theme.dart`.
+
+## Iconos
+
+- Usar los iconos propios de `assets/images/icons/` (24 x 24, `#1F5FE0`) con el
+  widget `CalmIcon` (`lib/widgets/calm_icon.dart`): activo `#1F5FE0`, inactivo
+  `#7C8AA0`; los `_duotono` no se tiñen.
+- No usar iconos de Flutter si hay equivalente claro. Si falta uno, avisar. Al
+  añadir un duotono, agregarlo a `CalmIcon.duotoneIcons`.
+
 ## Pendientes
 
 - **Al hacer el registro del psicólogo**, corregir:

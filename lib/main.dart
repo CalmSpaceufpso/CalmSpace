@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
 import 'providers/psychologist_provider.dart';
+import 'services/mood_reminders.dart';
 import 'screens/auth/create_account_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/professional_signup_screen.dart';
@@ -15,6 +16,7 @@ import 'screens/profile/view_profile_screen.dart';
 import 'screens/availability/manage_availability_screen.dart';
 import 'screens/appointments/appointment_history_screen.dart';
 import 'screens/psychologists/psychologist_catalog_screen.dart';
+import 'theme/calm_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +30,14 @@ void main() async {
       cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
     );
     firestoreReady = true;
+    // Al cerrar sesión no deben quedar recordatorios del paciente.
+    FirebaseAuth.instance.authStateChanges().listen((user) {
+      if (user == null) {
+        MoodReminders.cancelAll().catchError((Object e) {
+          debugPrint('No se pudieron cancelar los recordatorios: $e');
+        });
+      }
+    });
   } catch (_) {}
   runApp(CalmSpaceApp(firestoreReady: firestoreReady));
 }
@@ -45,12 +55,7 @@ class CalmSpaceApp extends StatelessWidget {
       child: MaterialApp(
         title: 'CalmSpace',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          primaryColor: const Color(0xFF1D35B4),
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1D35B4)),
-          scaffoldBackgroundColor: const Color(0xFFF4F6FB),
-          useMaterial3: true,
-        ),
+        theme: calmTheme(),
         routes: {
           '/login': (context) => const LoginScreen(),
           // El rol llega desde la pantalla de Bienvenida.

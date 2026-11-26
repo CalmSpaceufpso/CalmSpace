@@ -251,7 +251,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
           case 4:
             color = const Color(0xFF22C55E);
             icon = Icons.sentiment_very_satisfied_rounded;
-            label = 'Genial';
+            label = 'Excelente';
             break;
           case 3:
             color = const Color(0xFF84CC16);
@@ -261,18 +261,18 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
           case 2:
             color = const Color(0xFFF59E0B);
             icon = Icons.sentiment_neutral_rounded;
-            label = 'Más o menos';
+            label = 'Regular';
             break;
           case 1:
             color = const Color(0xFFF97316);
             icon = Icons.sentiment_dissatisfied_rounded;
-            label = 'No muy bien';
+            label = 'Mal';
             break;
           case 0:
           default:
             color = const Color(0xFFEF4444);
             icon = Icons.sentiment_very_dissatisfied_rounded;
-            label = 'Mal';
+            label = 'Muy mal';
             break;
         }
 
