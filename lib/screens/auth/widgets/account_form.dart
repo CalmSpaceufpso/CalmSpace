@@ -183,14 +183,6 @@ class AuthField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    OutlineInputBorder border([Color? color, double width = 1.4]) =>
-        OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: color == null
-              ? BorderSide.none
-              : BorderSide(color: color, width: width),
-        );
-
     return TextFormField(
       controller: controller,
       validator: validator,
@@ -199,36 +191,52 @@ class AuthField extends StatelessWidget {
       keyboardType: keyboardType,
       textCapitalization: textCapitalization,
       style: GoogleFonts.inter(fontSize: 14.59, color: authDark),
-      decoration: InputDecoration(
-        visualDensity: VisualDensity.standard,
-        hintText: hint,
-        hintStyle: GoogleFonts.inter(fontSize: 14.59, color: authGrey),
-        filled: true,
-        fillColor: _fieldBg,
-        hoverColor: Colors.transparent,
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        prefixIconConstraints:
-            const BoxConstraints(minWidth: 59.3, minHeight: 50),
-        prefixIcon: SizedBox(
-          width: 59.3,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 18),
-              child: SizedBox(width: 23, child: Center(child: icon)),
-            ),
-          ),
-        ),
-        suffixIconConstraints:
-            const BoxConstraints(minWidth: 16, minHeight: 50),
-        suffixIcon: suffix ?? const SizedBox(width: 16),
-        enabledBorder: border(),
-        focusedBorder: border(authBlue, 1.8),
-        errorBorder: border(Colors.redAccent, 1.2),
-        focusedErrorBorder: border(Colors.redAccent, 1.6),
-      ),
+      decoration: authInputDecoration(hint: hint, icon: icon, suffix: suffix),
     );
   }
+}
+
+/// Aspecto de los campos del registro.
+InputDecoration authInputDecoration({
+  required String hint,
+  required Widget icon,
+  Widget? suffix,
+}) {
+  OutlineInputBorder border([Color? color, double width = 1.4]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(30),
+        borderSide: color == null
+            ? BorderSide.none
+            : BorderSide(color: color, width: width),
+      );
+
+  return InputDecoration(
+    visualDensity: VisualDensity.standard,
+    hintText: hint,
+    hintStyle: GoogleFonts.inter(fontSize: 14.59, color: authGrey),
+    filled: true,
+    fillColor: _fieldBg,
+    hoverColor: Colors.transparent,
+    contentPadding: const EdgeInsets.symmetric(vertical: 14),
+    prefixIconConstraints:
+        const BoxConstraints(minWidth: 59.3, minHeight: 50),
+    prefixIcon: SizedBox(
+      width: 59.3,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 18),
+          child: SizedBox(width: 23, child: Center(child: icon)),
+        ),
+      ),
+    ),
+    suffixIconConstraints: const BoxConstraints(minWidth: 16, minHeight: 50),
+    suffixIcon: suffix ?? const SizedBox(width: 16),
+    enabledBorder: border(),
+    focusedBorder: border(authBlue, 1.8),
+    errorBorder: border(Colors.redAccent, 1.2),
+    focusedErrorBorder: border(Colors.redAccent, 1.6),
+  );
 }
 
 /// Espacio del icono derecho de un campo: lo centra en vertical sin estirarlo

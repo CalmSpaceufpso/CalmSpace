@@ -280,6 +280,7 @@ class AuthPrimaryButton extends StatelessWidget {
     this.height = 48.33,
     this.fontSize = 17.32,
     this.isLoading = false,
+    this.showArrow = true,
   });
 
   final String label;
@@ -287,6 +288,7 @@ class AuthPrimaryButton extends StatelessWidget {
   final double height;
   final double fontSize;
   final bool isLoading;
+  final bool showArrow;
 
   @override
   Widget build(BuildContext context) {
@@ -337,9 +339,11 @@ class AuthPrimaryButton extends StatelessWidget {
                           color: Colors.white,
                         ),
                       ),
-                      const SizedBox(width: 11),
-                      SvgPicture.asset(
-                          'assets/images/register/flecha_continuar.svg'),
+                      if (showArrow) ...[
+                        const SizedBox(width: 11),
+                        SvgPicture.asset(
+                            'assets/images/register/flecha_continuar.svg'),
+                      ],
                     ],
                   ),
           ),
@@ -349,24 +353,64 @@ class AuthPrimaryButton extends StatelessWidget {
   }
 }
 
-/// Check de validación o selección: círculo azul de 22 px con check blanco.
+/// Check de validación o selección: círculo azul con check blanco (22 px).
 class AuthCheck extends StatelessWidget {
-  const AuthCheck({super.key, this.semanticLabel});
+  const AuthCheck({super.key, this.semanticLabel, this.size = 22});
 
   final String? semanticLabel;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 22,
-      height: 22,
+      width: size,
+      height: size,
       alignment: Alignment.center,
       decoration: const BoxDecoration(color: authBlue, shape: BoxShape.circle),
       child: Icon(
         Icons.check_rounded,
-        size: 14,
+        size: size * 14 / 22,
         color: Colors.white,
         semanticLabel: semanticLabel,
+      ),
+    );
+  }
+}
+
+/// Etiqueta "Registro profesional" de la cabecera del psicólogo.
+class ProfessionalBadge extends StatelessWidget {
+  const ProfessionalBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 13),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(17),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // El mismo estetoscopio de la Bienvenida, en blanco.
+          SvgPicture.asset(
+            'assets/images/welcome/icono_psicologo.svg',
+            height: 20,
+            colorFilter:
+                const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            'Registro profesional',
+            style: GoogleFonts.inter(
+              fontSize: 13.4,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              height: 1.21,
+            ),
+          ),
+        ],
       ),
     );
   }

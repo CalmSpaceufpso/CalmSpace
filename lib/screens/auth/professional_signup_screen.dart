@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'professional_profile_screen.dart';
@@ -21,17 +20,15 @@ class _ProfessionalSignUpScreenState extends State<ProfessionalSignUpScreen> {
   final _formKey = GlobalKey<FormState>();
   final _account = AccountControllers();
 
-  // Datos del paso 2: se conservan aquí para no perderlos al volver.
-  final _license = TextEditingController();
-  final _phone = TextEditingController();
+  /// Datos del paso 2: se conservan aquí para no perderlos al volver.
+  final _profile = ProfessionalProfileData();
 
   bool _terms = false;
 
   @override
   void dispose() {
     _account.dispose();
-    _license.dispose();
-    _phone.dispose();
+    _profile.dispose();
     super.dispose();
   }
 
@@ -50,8 +47,7 @@ class _ProfessionalSignUpScreenState extends State<ProfessionalSignUpScreen> {
           name: _account.name.text.trim(),
           email: _account.email.text.trim(),
           password: _account.password.text.trim(),
-          license: _license,
-          phone: _phone,
+          profile: _profile,
         ),
       ),
     );
@@ -71,7 +67,7 @@ class _ProfessionalSignUpScreenState extends State<ProfessionalSignUpScreen> {
         designTop: 52.9,
         // La barra va donde en paciente; etiqueta y título bajan 16 px.
         progressOffset: 41.9,
-        badge: _ProfessionalBadge(),
+        badge: ProfessionalBadge(),
         badgeOffset: 55,
         titleOffset: 101,
         height: 170,
@@ -114,44 +110,6 @@ class _ProfessionalSignUpScreenState extends State<ProfessionalSignUpScreen> {
             const LoginLink(),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ProfessionalBadge extends StatelessWidget {
-  const _ProfessionalBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: 13),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(17),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // El mismo estetoscopio de la Bienvenida, en blanco.
-          SvgPicture.asset(
-            'assets/images/welcome/icono_psicologo.svg',
-            height: 20,
-            colorFilter:
-                const ColorFilter.mode(Colors.white, BlendMode.srcIn),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            'Registro profesional',
-            style: GoogleFonts.inter(
-              fontSize: 13.4,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-              height: 1.21,
-            ),
-          ),
-        ],
       ),
     );
   }

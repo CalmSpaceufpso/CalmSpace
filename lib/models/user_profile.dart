@@ -1,3 +1,14 @@
+/// Especialidades que ofrecen el registro y Editar perfil.
+const List<String> psychologySpecialties = [
+  'Psicología Clínica',
+  'Psicología Infantil',
+  'Psicología Familiar',
+  'Psicología Cognitivo-Conductual',
+  'Psicología Humanista',
+  'Neuropsicología',
+  'Otra',
+];
+
 class UserProfile {
   final String uid;
   final String fullName;

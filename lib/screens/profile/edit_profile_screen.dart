@@ -39,17 +39,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   String? _emailFromAuth;
 
-  // Especialidades para dropdown
-  final List<String> _specialties = [
-    'Psicología Clínica',
-    'Psicología Infantil',
-    'Psicología Familiar',
-    'Psicología Cognitivo-Conductual',
-    'Psicología Humanista',
-    'Neuropsicología',
-    'Otra',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -316,7 +305,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 _DropdownField(
                   label: 'Especialidad *',
                   value: _specialtyCtrl.text.isEmpty ? null : _specialtyCtrl.text,
-                  items: _specialties,
+                  items: psychologySpecialties,
                   onChanged: (v) => setState(() => _specialtyCtrl.text = v ?? ''),
                   validator: (v) => (v == null || v.isEmpty) ? 'Requerido' : null,
                 ),
