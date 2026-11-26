@@ -1,18 +1,13 @@
-import 'dart:math' as math;
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'interests_screen.dart';
 import 'legal_screen.dart';
+import 'widgets/auth_widgets.dart';
 
 const String _assets = 'assets/images/register';
-const Color _blue = Color(0xFF1F5FE0);
-const Color _dark = Color(0xFF0B1F3A);
-const Color _grey = Color(0xFF5B6B82);
 const Color _fieldBg = Color(0xFFEEF2F9);
 const Color _green = Color(0xFF1BA383);
 
@@ -41,6 +36,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
 
   bool _obscure = true;
   bool _terms = false;
+
+  /// Se conserva aquí para no perderlo al volver desde el paso 2.
+  final Set<String> _interests = {};
 
   bool get _emailOk => _emailFormat.hasMatch(_emailCtrl.text.trim());
 
@@ -79,6 +77,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           name: _nameCtrl.text.trim(),
           email: _emailCtrl.text.trim(),
           password: _passwordCtrl.text.trim(),
+          selected: _interests,
         ),
       ),
     );
@@ -98,60 +97,24 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final safe = MediaQuery.paddingOf(context);
-
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: Colors.white,
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const _Background(),
-                LayoutBuilder(
-                  builder: (context, constraints) => SingleChildScrollView(
-                    physics: const ClampingScrollPhysics(),
-                    child: ConstrainedBox(
-                      constraints:
-                          BoxConstraints(minHeight: constraints.maxHeight),
-                      child: IntrinsicHeight(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _Header(top: math.max(52.9, safe.top + 8)),
-                            Expanded(child: _sheet()),
-                            SizedBox(height: 20 + safe.bottom),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    return AuthStepLayout(
+      backgroundAsset: '$_assets/fondo.svg',
+      backgroundLeft: 71.13,
+      backgroundWidth: 527.05,
+      header: const AuthStepHeader(
+        stepLabel: 'Paso 1 de 2',
+        title: 'Crea tu cuenta',
+        titleSize: 25.53,
+        designTop: 52.9,
+        progressOffset: 41.9,
+        titleOffset: 62.9,
+        height: 153.2,
+        firstBarWidth: 66.56,
+        secondBarWidth: 69.3,
+        barGap: 11,
+        secondBarActive: false,
       ),
-    );
-  }
-
-  Widget _sheet() {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFD),
-        borderRadius: BorderRadius.circular(27.35),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1F001A66),
-            offset: Offset(0, -1.82),
-            blurRadius: 18.24,
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.fromLTRB(22.5, 30, 22.5, 24),
+      sheetPadding: const EdgeInsets.fromLTRB(22.5, 30, 22.5, 24),
       child: Form(
         key: _formKey,
         child: Column(
@@ -160,7 +123,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             Text(
               'Empieza tu camino hacia el bienestar',
               style: GoogleFonts.inter(
-                  fontSize: 15.5, color: _grey, height: 1.21),
+                  fontSize: 15.5, color: authGrey, height: 1.21),
             ),
             const SizedBox(height: 22.7),
             _AuthField(
@@ -210,7 +173,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                           semanticsLabel: 'Mostrar contraseña')
                       // El diseño solo trae el icono de contraseña oculta.
                       : const Icon(Icons.visibility_outlined,
-                          color: _grey,
+                          color: authGrey,
                           size: 23,
                           semanticLabel: 'Ocultar contraseña'),
                 ),
@@ -239,7 +202,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             const SizedBox(height: 27),
             _termsRow(),
             const SizedBox(height: 28.8),
-            _ContinueButton(onPressed: _continue),
+            AuthPrimaryButton(label: 'Continuar', onPressed: _continue),
             const SizedBox(height: 32),
             const _LoginLink(),
           ],
@@ -249,7 +212,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   }
 
   Widget _termsRow() {
-    final link = GoogleFonts.inter(color: _blue);
+    final link = GoogleFonts.inter(color: authBlue);
 
     return Row(
       children: [
@@ -266,7 +229,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 height: 20.97,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _terms ? _blue : Colors.white,
+                  color: _terms ? authBlue : Colors.white,
                   borderRadius: BorderRadius.circular(4.56),
                   border: _terms
                       ? null
@@ -285,7 +248,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             alignment: Alignment.centerLeft,
             child: Text.rich(
               TextSpan(
-                style: GoogleFonts.inter(fontSize: 13.68, color: _dark),
+                style: GoogleFonts.inter(fontSize: 13.68, color: authDark),
                 children: [
                   const TextSpan(text: 'Acepto los '),
                   TextSpan(
@@ -301,128 +264,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// El SVG es más ancho que la pantalla (393 x 852) y empieza 71.13 px a su
-/// izquierda. Se escala para cubrir todo el alto y ancho.
-class _Background extends StatelessWidget {
-  const _Background();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF0A2E8A), Color(0xFF2A6FF0)],
-        ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final scale = math.max(
-            constraints.maxWidth / 393,
-            constraints.maxHeight / 852,
-          );
-          final overflowX = (393 * scale - constraints.maxWidth) / 2;
-          return ClipRect(
-            child: Stack(
-              children: [
-                Positioned(
-                  left: -71.13 * scale - overflowX,
-                  top: 0,
-                  width: 527.05 * scale,
-                  height: 852 * scale,
-                  child: SvgPicture.asset('$_assets/fondo.svg',
-                      fit: BoxFit.fill),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// Botón atrás, indicador de paso y título. En el diseño la hoja empieza a
-/// 206 px, es decir, 153 px por debajo del botón atrás.
-class _Header extends StatelessWidget {
-  const _Header({required this.top});
-
-  final double top;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget bar(double width, double alpha) => Container(
-          width: width,
-          height: 6.38,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: alpha),
-            borderRadius: BorderRadius.circular(3.19),
-          ),
-        );
-
-    return SizedBox(
-      height: top + 153.2,
-      child: Stack(
-        children: [
-          Positioned(
-            left: 21.9,
-            top: top,
-            child: Semantics(
-              button: true,
-              label: 'Volver',
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => Navigator.maybePop(context),
-                  child: SvgPicture.asset('$_assets/boton_atras.svg'),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            right: 22.8,
-            top: top + 11.8,
-            child: Text(
-              'Paso 1 de 2',
-              style: GoogleFonts.inter(
-                fontSize: 12.77,
-                color: Colors.white.withValues(alpha: 0.9),
-                height: 1.21,
-              ),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: top + 41.9,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [bar(66.56, 1), const SizedBox(width: 11), bar(69.3, 0.3)],
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: top + 62.9,
-            child: Text(
-              'Crea tu cuenta',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.inter(
-                fontSize: 25.53,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-                height: 1.21,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -467,11 +308,11 @@ class _AuthField extends StatelessWidget {
       obscureText: obscureText,
       keyboardType: keyboardType,
       textCapitalization: textCapitalization,
-      style: GoogleFonts.inter(fontSize: 14.59, color: _dark),
+      style: GoogleFonts.inter(fontSize: 14.59, color: authDark),
       decoration: InputDecoration(
         visualDensity: VisualDensity.standard,
         hintText: hint,
-        hintStyle: GoogleFonts.inter(fontSize: 14.59, color: _grey),
+        hintStyle: GoogleFonts.inter(fontSize: 14.59, color: authGrey),
         filled: true,
         fillColor: _fieldBg,
         hoverColor: Colors.transparent,
@@ -495,7 +336,7 @@ class _AuthField extends StatelessWidget {
             const BoxConstraints(minWidth: 16, minHeight: 50),
         suffixIcon: suffix ?? const SizedBox(width: 16),
         enabledBorder: border(),
-        focusedBorder: border(_blue, 1.8),
+        focusedBorder: border(authBlue, 1.8),
         errorBorder: border(Colors.redAccent, 1.2),
         focusedErrorBorder: border(Colors.redAccent, 1.6),
       ),
@@ -530,22 +371,8 @@ class _ValidMark extends StatelessWidget {
   const _ValidMark();
 
   @override
-  Widget build(BuildContext context) {
-    return _SuffixSlot(
-      child: Container(
-        width: 22,
-        height: 22,
-        alignment: Alignment.center,
-        decoration: const BoxDecoration(color: _blue, shape: BoxShape.circle),
-        child: const Icon(
-          Icons.check_rounded,
-          size: 14,
-          color: Colors.white,
-          semanticLabel: 'Válido',
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      const _SuffixSlot(child: AuthCheck(semanticLabel: 'Válido'));
 }
 
 /// Barra informativa: un tramo por cada regla cumplida. No bloquea el avance.
@@ -607,66 +434,12 @@ class _StrengthBar extends StatelessWidget {
               style: GoogleFonts.inter(
                 fontSize: 12.77,
                 fontWeight: FontWeight.w700,
-                color: score >= 3 ? _green : _grey,
+                color: score >= 3 ? _green : authGrey,
                 height: 1.21,
               ),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ContinueButton extends StatelessWidget {
-  const _ContinueButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(24.2);
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF2F6FEF), _blue],
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x4D1F5FE0),
-            offset: Offset(0, 3.65),
-            blurRadius: 16.42,
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: radius,
-          child: SizedBox(
-            height: 48.33,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'Continuar',
-                  style: GoogleFonts.inter(
-                    fontSize: 17.32,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 11),
-                SvgPicture.asset('$_assets/flecha_continuar.svg'),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -703,7 +476,7 @@ class _LoginLink extends StatelessWidget {
                 style: GoogleFonts.inter(
                   fontSize: 17.32,
                   fontWeight: FontWeight.w700,
-                  color: _blue,
+                  color: authBlue,
                   height: 1.21,
                 ),
               ),
