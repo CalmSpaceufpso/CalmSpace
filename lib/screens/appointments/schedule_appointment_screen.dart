@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -6,6 +7,14 @@ import '../../models/psychologist_model.dart';
 import '../../models/appointment_model.dart';
 import '../../repositories/appointment_repository.dart';
 import '../availability/manage_availability_screen.dart' show ScheduleSlot;
+import '../../utils/spanish_dates.dart';
+import '../../widgets/calm_toast.dart';
+import '../../theme/calm_motion.dart';
+import '../../theme/calm_theme.dart';
+import '../../widgets/calm_ui.dart';
+import '../../widgets/profile_avatar.dart';
+import '../auth/widgets/auth_widgets.dart';
+import '../patient/patient_card.dart';
 
 class ScheduleAppointmentScreen extends StatefulWidget {
   final PsychologistModel psychologist;
@@ -17,10 +26,6 @@ class ScheduleAppointmentScreen extends StatefulWidget {
 }
 
 class _ScheduleAppointmentScreenState extends State<ScheduleAppointmentScreen> {
-  static const Color _primary = Color(0xFF1D35B4);
-  static const Color _bg = Color(0xFFF4F6FB);
-  static const Color _textMain = Color(0xFF1E293B);
-
   final AppointmentRepository _repo = AppointmentRepository();
   
   List<ScheduleSlot> _allSlots = [];
@@ -30,6 +35,7 @@ class _ScheduleAppointmentScreenState extends State<ScheduleAppointmentScreen> {
   ScheduleSlot? _selectedSlot;
   bool _loading = true;
   bool _saving = false;
+  bool _loadFailed = false;
 
   late List<DateTime> _availableDates;
 
@@ -42,26 +48,56 @@ class _ScheduleAppointmentScreenState extends State<ScheduleAppointmentScreen> {
 
   void _generateDates() {
     final now = DateTime.now();
-    _availableDates = List.generate(30, (i) => now.add(Duration(days: i + 1)))
-        .where((d) => d.weekday != DateTime.sunday) // Exclude sundays if needed
-        .toList();
+    _availableDates =
+        List.generate(30, (i) => now.add(Duration(days: i + 1)));
     if (_availableDates.isNotEmpty) {
       _selectedDate = _availableDates.first;
     }
   }
 
   Future<void> _loadData() async {
-    setState(() => _loading = true);
-    _allSlots = await _repo.getPsychologistSlots(widget.psychologist.id);
-    await _loadOccupiedSlots();
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    try {
+      _allSlots = await _repo.getPsychologistSlots(widget.psychologist.id);
+    } catch (e) {
+      debugPrint('No se pudieron cargar los horarios: $e');
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+        });
+      }
+      return;
+    }
+    if (mounted) await _loadOccupiedSlots();
   }
 
   Future<void> _loadOccupiedSlots() async {
-    setState(() => _loading = true);
-    final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
-    _occupiedSlots = await _repo.getOccupiedSlots(widget.psychologist.id, dateStr);
-    _selectedSlot = null; // reset selection
-    setState(() => _loading = false);
+    final date = _selectedDate;
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    try {
+      final occupied = await _repo.getOccupiedSlots(widget.psychologist.id,
+          DateFormat('yyyy-MM-dd').format(date), _allSlots);
+      // Si mientras tanto se eligió otro día, esta respuesta ya no sirve.
+      if (!mounted || date != _selectedDate) return;
+      setState(() {
+        _occupiedSlots = occupied;
+        _loading = false;
+      });
+    } catch (e) {
+      debugPrint('No se pudieron consultar los turnos: $e');
+      if (!mounted || date != _selectedDate) return;
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+      });
+    }
   }
 
   String _getWeekdayName(int weekday) {
@@ -80,17 +116,30 @@ class _ScheduleAppointmentScreenState extends State<ScheduleAppointmentScreen> {
   void _onDateSelected(DateTime date) {
     setState(() {
       _selectedDate = date;
+      // La hora elegida era del otro día.
+      _selectedSlot = null;
     });
     _loadOccupiedSlots();
   }
 
+  /// "Viernes 28 de noviembre · 10:00 a. m.".
+  static String _summary(String date, String startTime) {
+    final start = appointmentTime({'date': date, 'startTime': startTime});
+    if (start == null) return '$date · $startTime';
+    return '${longWeekdays[start.weekday - 1]} ${start.day} de '
+        '${monthNames[start.month - 1].toLowerCase()} · ${time12(start)}';
+  }
+
   Future<void> _confirmAppointment() async {
-    if (_selectedSlot == null) return;
+    final slot = _selectedSlot;
+    if (slot == null || _saving) return;
     
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Debes iniciar sesión para agendar')),
+      showCalmToast(
+        context,
+        'Debes iniciar sesión para agendar',
+        kind: CalmToastKind.error,
       );
       return;
     }
@@ -105,37 +154,67 @@ class _ScheduleAppointmentScreenState extends State<ScheduleAppointmentScreen> {
         patientName = userDoc.data()?['name'] ?? 'Paciente';
       }
 
+      // El precio vigente, para que cambiarlo no altere citas ya hechas.
+      final psychologist = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.psychologist.id)
+          .get();
+      final price = psychologist.data()?['pricePerSession'] as num?;
+
       final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+
+      // Se comprueba otra vez: alguien pudo reservar el turno entretanto.
+      final occupied = await _repo.getOccupiedSlots(
+          widget.psychologist.id, dateStr, _allSlots);
+      if (occupied.contains(slot.id)) {
+        if (!mounted) return;
+        setState(() {
+          _occupiedSlots = occupied;
+          _selectedSlot = null;
+        });
+        showCalmToast(
+          context,
+          'Ese horario ya fue reservado',
+          message: 'Elige otro, por favor.',
+          kind: CalmToastKind.error,
+        );
+        return;
+      }
+
       final appointment = AppointmentModel(
         id: '', // Firestore will auto-generate
         psychologistId: widget.psychologist.id,
         psychologistName: widget.psychologist.name,
         patientId: user.uid,
         patientName: patientName,
-        slotId: _selectedSlot!.id,
+        slotId: slot.id,
         date: dateStr,
-        startTime: _selectedSlot!.startTime,
-        endTime: _selectedSlot!.endTime,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
         status: 'scheduled',
         createdAt: DateTime.now(),
-        meetingUrl: 'https://meet.google.com/xyz-demo-abc', // Dummy data
+        // El enlace lo pone el psicólogo desde Citas.
+        price: price,
       );
 
       await _repo.createAppointment(appointment);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('¡Cita agendada con éxito para el ${DateFormat('dd/MM/yyyy').format(_selectedDate)} a las ${_selectedSlot!.startTime}!'),
-            backgroundColor: Colors.green,
-          ),
+        showCalmToast(
+          context,
+          '¡Cita agendada!',
+          message: _summary(dateStr, appointment.startTime),
         );
         Navigator.pop(context); // Go back to detail
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al agendar: $e'), backgroundColor: Colors.red),
+        debugPrint('No se pudo agendar: $e');
+        showCalmToast(
+          context,
+          'No se pudo agendar la cita',
+          message: 'Inténtalo de nuevo.',
+          kind: CalmToastKind.error,
         );
       }
     } finally {
@@ -148,185 +227,229 @@ class _ScheduleAppointmentScreenState extends State<ScheduleAppointmentScreen> {
     final dayName = _getWeekdayName(_selectedDate.weekday);
     final daySlots = _allSlots.where((s) => s.day.toLowerCase() == dayName.toLowerCase()).toList();
     daySlots.sort((a, b) => a.startTime.compareTo(b.startTime));
+    final side = calmSide(context);
 
     return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        title: const Text('Agendar Cita', style: TextStyle(color: _textMain, fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: _textMain),
+      backgroundColor: CalmColors.background,
+      // El botón queda siempre a la vista.
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(side, CalmSpace.sm, side, CalmSpace.md),
+          child: AuthPrimaryButton(
+            label: 'Confirmar cita',
+            loadingLabel: 'Agendando',
+            showArrow: false,
+            isLoading: _saving,
+            onPressed: (_selectedSlot == null || _saving)
+                ? null
+                : _confirmAppointment,
+          ),
+        ),
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(side, CalmSpace.md, side, CalmSpace.lg),
+          children: [
+            const CalmHeader(eyebrow: 'Reserva', title: 'Agendar cita'),
+            const SizedBox(height: CalmSpace.lg),
+            _psychologistCard(),
+            const SizedBox(height: CalmSpace.lg),
+            Text('Selecciona una fecha', style: CalmType.heading),
+            const SizedBox(height: CalmSpace.md),
+            _dates(),
+            const SizedBox(height: CalmSpace.lg),
+            Text('Selecciona una hora', style: CalmType.heading),
+            const SizedBox(height: CalmSpace.md),
+            if (_loading)
+              const CalmSkeletonList(rows: 2)
+            else if (_loadFailed)
+              CalmStateCard(
+                icon: 'reloj',
+                text: 'No se pudieron cargar los horarios.',
+                action: 'Reintentar',
+                onAction: _loadData,
+              )
+            else if (daySlots.isEmpty)
+              const CalmStateCard(
+                icon: 'reloj',
+                text: 'El psicólogo no tiene horarios este día.',
+              )
+            else
+              _times(daySlots),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _psychologistCard() {
+    final psychologist = widget.psychologist;
+    final price = psychologist.pricePerSession;
+
+    return PatientCard(
+      child: Row(
         children: [
-          // Header summary
-          Container(
-            padding: const EdgeInsets.all(20),
-            color: Colors.white,
-            child: Row(
+          ProfileAvatar(
+            name: psychologist.name,
+            photoUrl: psychologist.photoUrl,
+            size: 56,
+          ),
+          const SizedBox(width: CalmSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: _primary.withOpacity(0.1),
-                  backgroundImage: widget.psychologist.photoUrl != null 
-                    ? NetworkImage(widget.psychologist.photoUrl!) 
-                    : null,
-                  child: widget.psychologist.photoUrl == null
-                    ? Text(widget.psychologist.name[0], style: const TextStyle(color: _primary, fontWeight: FontWeight.bold))
-                    : null,
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(widget.psychologist.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _textMain)),
-                      Text(widget.psychologist.specialty, style: const TextStyle(fontSize: 14, color: Colors.grey)),
-                    ],
-                  ),
-                ),
-                if (widget.psychologist.pricePerSession != null)
-                  Text('\$${widget.psychologist.pricePerSession!.toInt()}', 
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _primary)),
+                Text(psychologist.name, style: CalmType.heading),
+                Text(psychologist.specialty, style: CalmType.body),
               ],
             ),
           ),
-          
-          const SizedBox(height: 20),
-          
-          // Date selector
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20),
-            child: Text('Selecciona una fecha', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _textMain)),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 90,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _availableDates.length,
-              itemBuilder: (context, index) {
-                final date = _availableDates[index];
-                final isSelected = date.day == _selectedDate.day && date.month == _selectedDate.month;
-                
-                return GestureDetector(
+          if (price != null)
+            CalmPill('\$${price.toInt()}', tone: CalmTone.scheduled),
+        ],
+      ),
+    );
+  }
+
+  Widget _dates() {
+    return SizedBox(
+      height: 92,
+      // Con ratón también se puede arrastrar (web y escritorio).
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(
+          dragDevices: PointerDeviceKind.values.toSet(),
+        ),
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: _availableDates.length,
+          separatorBuilder: (_, __) => const SizedBox(width: CalmSpace.sm),
+          itemBuilder: (context, index) {
+            final date = _availableDates[index];
+            final isSelected = date.day == _selectedDate.day &&
+                date.month == _selectedDate.month;
+            final color = isSelected ? Colors.white : CalmColors.text;
+            final soft =
+                isSelected ? CalmColors.onHeroSoft : CalmColors.textFaint;
+
+            return Semantics(
+              button: true,
+              selected: isSelected,
+              child: Pressable(
+                scale: 0.95,
+                child: GestureDetector(
                   onTap: () => _onDateSelected(date),
-                  child: Container(
-                    width: 65,
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                  child: AnimatedContainer(
+                    duration: CalmMotion.quick,
+                    curve: CalmMotion.ease,
+                    width: 62,
                     decoration: BoxDecoration(
-                      color: isSelected ? _primary : Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: isSelected ? _primary : Colors.grey.shade300),
-                      boxShadow: isSelected ? [BoxShadow(color: _primary.withOpacity(0.3), blurRadius: 8, offset: const Offset(0, 4))] : null,
+                      color: isSelected ? null : Colors.white,
+                      gradient: isSelected ? calmPrimaryGradient : null,
+                      borderRadius:
+                          BorderRadius.circular(CalmRadius.moodTile),
+                      border: Border.all(
+                        color: isSelected
+                            ? Colors.transparent
+                            : CalmColors.border,
+                      ),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(DateFormat('MMM').format(date).toUpperCase(), 
-                          style: TextStyle(fontSize: 12, color: isSelected ? Colors.white70 : Colors.grey)),
-                        const SizedBox(height: 4),
-                        Text('${date.day}', 
-                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: isSelected ? Colors.white : _textMain)),
-                        const SizedBox(height: 4),
-                        Text(_getWeekdayName(date.weekday).substring(0, 3), 
-                          style: TextStyle(fontSize: 12, color: isSelected ? Colors.white70 : Colors.grey)),
+                        Text(shortWeekdays[date.weekday - 1],
+                            textScaler: TextScaler.noScaling,
+                            style: CalmType.caption.copyWith(color: soft)),
+                        Text('${date.day}',
+                            textScaler: TextScaler.noScaling,
+                            style: CalmType.title.copyWith(
+                              fontSize: 22,
+                              color: color,
+                            )),
+                        Text(shortMonths[date.month - 1],
+                            textScaler: TextScaler.noScaling,
+                            style: CalmType.caption.copyWith(color: soft)),
                       ],
                     ),
                   ),
-                );
-              },
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          // Time selector
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20),
-            child: Text('Selecciona una hora', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _textMain)),
-          ),
-          const SizedBox(height: 12),
-          
-          Expanded(
-            child: _loading 
-              ? const Center(child: CircularProgressIndicator(color: _primary))
-              : daySlots.isEmpty
-                ? const Center(
-                    child: Text('El psicólogo no tiene horarios este día.', style: TextStyle(color: Colors.grey)),
-                  )
-                : GridView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      childAspectRatio: 2.5,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
-                    ),
-                    itemCount: daySlots.length,
-                    itemBuilder: (context, index) {
-                      final slot = daySlots[index];
-                      final isOccupied = _occupiedSlots.contains(slot.id);
-                      final isSelected = _selectedSlot?.id == slot.id;
-
-                      return InkWell(
-                        onTap: isOccupied ? null : () {
-                          setState(() {
-                            _selectedSlot = slot;
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: isOccupied ? Colors.grey.shade200 : isSelected ? _primary : Colors.white,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: isOccupied ? Colors.grey.shade300 : isSelected ? _primary : _primary.withOpacity(0.3),
-                            ),
-                          ),
-                          child: Text(
-                            slot.startTime,
-                            style: TextStyle(
-                              color: isOccupied ? Colors.grey.shade400 : isSelected ? Colors.white : _primary,
-                              fontWeight: FontWeight.bold,
-                              decoration: isOccupied ? TextDecoration.lineThrough : null,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          
-          // Bottom button
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))],
-            ),
-            child: SafeArea(
-              child: SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton(
-                  onPressed: (_selectedSlot == null || _saving) ? null : _confirmAppointment,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _primary,
-                    disabledBackgroundColor: Colors.grey.shade300,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  child: _saving 
-                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : const Text('Confirmar Cita', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _times(List<ScheduleSlot> daySlots) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Tres por fila; dos en pantallas muy angostas.
+        final columns = constraints.maxWidth < 300 ? 2 : 3;
+        final width =
+            (constraints.maxWidth - CalmSpace.sm * (columns - 1)) / columns;
+
+        return Wrap(
+          spacing: CalmSpace.sm,
+          runSpacing: CalmSpace.sm,
+          children: [
+            for (final slot in daySlots) _time(slot, width),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _time(ScheduleSlot slot, double width) {
+    final isOccupied = _occupiedSlots.contains(slot.id);
+    final isSelected = _selectedSlot?.id == slot.id;
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      enabled: !isOccupied,
+      child: Pressable(
+        scale: isOccupied ? 1 : 0.95,
+        child: GestureDetector(
+          onTap: isOccupied
+              ? null
+              : () => setState(() => _selectedSlot = slot),
+          child: AnimatedContainer(
+            duration: CalmMotion.quick,
+            curve: CalmMotion.ease,
+            width: width,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: isOccupied
+                  ? const Color(0xFFEDF1F8)
+                  : isSelected
+                      ? null
+                      : Colors.white,
+              gradient:
+                  isSelected && !isOccupied ? calmPrimaryGradient : null,
+              borderRadius: BorderRadius.circular(CalmRadius.field),
+              border: Border.all(
+                color: isSelected || isOccupied
+                    ? Colors.transparent
+                    : CalmColors.border,
+              ),
+            ),
+            child: Text(
+              slot.startTime,
+              style: CalmType.label.copyWith(
+                fontSize: 14,
+                color: isOccupied
+                    ? const Color(0xFFB9C4D6)
+                    : isSelected
+                        ? Colors.white
+                        : CalmColors.primary,
+                decoration: isOccupied ? TextDecoration.lineThrough : null,
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

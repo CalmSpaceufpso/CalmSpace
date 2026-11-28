@@ -77,10 +77,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFD),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: SizedBox.expand(
+        body: SizedBox.expand(
               child: CustomPaint(
                 painter: const _BackgroundPainter(),
                 child: LayoutBuilder(
@@ -95,9 +92,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     return SingleChildScrollView(
                       physics: const ClampingScrollPhysics(),
                       padding: EdgeInsets.fromLTRB(
-                        21.5,
+                        21.5 + authSide(constraints.maxWidth),
                         math.max(53.6, safe.top + 8),
-                        21.5,
+                        21.5 + authSide(constraints.maxWidth),
                         24 + safe.bottom,
                       ),
                       child: Form(
@@ -127,8 +124,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 ),
               ),
             ),
-          ),
-        ),
       ),
     );
   }
@@ -138,9 +133,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       Text(
         '¿Olvidaste tu\ncontraseña?',
         textAlign: TextAlign.center,
-        style: GoogleFonts.inter(
-          fontSize: 26.5,
-          fontWeight: FontWeight.w700,
+        style: calmHeadingFont(
+          size: 26.5,
           color: authDark,
           height: 36.5 / 26.5,
         ),

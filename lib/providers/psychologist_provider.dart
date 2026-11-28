@@ -13,9 +13,12 @@ class PsychologistProvider extends ChangeNotifier {
     isLoading = true;
     notifyListeners();
 
-    psychologists = await _service.getPsychologists();
-
-    isLoading = false;
-    notifyListeners();
+    try {
+      psychologists = await _service.getPsychologists();
+    } finally {
+      // También si falla, para que se muestre el error.
+      isLoading = false;
+      notifyListeners();
+    }
   }
 }

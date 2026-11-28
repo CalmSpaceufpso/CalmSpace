@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../theme/calm_motion.dart';
 import '../theme/calm_theme.dart';
+import 'calm_badge.dart';
 
 /// Chip de selección: píldora de 40 px; seleccionado con degradado.
 class CalmFilterChip extends StatelessWidget {
@@ -11,6 +13,7 @@ class CalmFilterChip extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.icon,
+    this.badge = 0,
   });
 
   final String label;
@@ -18,15 +21,22 @@ class CalmFilterChip extends StatelessWidget {
   final VoidCallback onTap;
   final IconData? icon;
 
+  /// Bolita con una cantidad junto al texto; con cero no se ve.
+  final int badge;
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
       selected: selected,
-      child: GestureDetector(
+      child: Pressable(
+        scale: 0.95,
+        child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: CalmMotion.quick,
+          curve: CalmMotion.ease,
           height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
@@ -56,9 +66,14 @@ class CalmFilterChip extends StatelessWidget {
                   color: selected ? Colors.white : CalmColors.text,
                 ),
               ),
+              if (badge > 0) ...[
+                const SizedBox(width: 8),
+                CalmBadge(count: badge),
+              ],
             ],
           ),
         ),
+      ),
       ),
     );
   }

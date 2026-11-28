@@ -9,6 +9,8 @@ import '../psychologists/psychologist_detail_screen.dart';
 import 'patient_card.dart';
 import '../../widgets/calm_icon.dart';
 import '../../theme/calm_theme.dart';
+import '../../widgets/calm_ui.dart';
+import '../../widgets/profile_avatar.dart';
 
 class AvailablePsychologists extends StatefulWidget {
   const AvailablePsychologists({super.key, required this.onViewAll});
@@ -53,11 +55,7 @@ class _AvailablePsychologistsState extends State<AvailablePsychologists> {
           stream: _psychologists,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Padding(
-                padding: EdgeInsets.all(24),
-                child:
-                    Center(child: CircularProgressIndicator(color: authBlue)),
-              );
+              return CalmSkeletonList(rows: 2);
             }
             final docs = snapshot.data?.docs ?? [];
             if (docs.isEmpty) {
@@ -97,7 +95,7 @@ class _PsychologistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = (data['fullName'] ?? data['name'] ?? 'Sin nombre') as String;
+    final name = (data['name'] ?? data['fullName'] ?? 'Sin nombre') as String;
     final specialty = (data['specialty'] as String?)?.trim() ?? '';
     final rating = (data['rating'] as num?)?.toDouble();
 
@@ -107,7 +105,11 @@ class _PsychologistCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              InitialAvatar(name: name, size: 56),
+              ProfileAvatar(
+                name: name,
+                photoUrl: data['photoUrl'] as String?,
+                size: 56,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -117,7 +119,7 @@ class _PsychologistCard extends StatelessWidget {
                     Text(name, style: patientTitle(size: 17)),
                     if (specialty.isNotEmpty)
                       Text(specialty, style: patientSubtitle(size: 13)),
-                    if (rating != null) ...[
+                    if (rating != null && rating > 0) ...[
                       const SizedBox(height: 2),
                       Row(
                         children: [

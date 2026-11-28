@@ -173,7 +173,7 @@ class _WeekCard extends StatelessWidget {
                   child: Center(
                     child: Text('$count/7',
                         textScaler: TextScaler.noScaling,
-                        style: patientTitle(size: 20)),
+                        style: patientTitle(size: 19)),
                   ),
                 ),
               ),
@@ -217,9 +217,9 @@ class _WeekCard extends StatelessWidget {
                           _letters[i],
                           textScaler: TextScaler.noScaling,
                           style: GoogleFonts.inter(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             fontWeight: i == progress.todayIndex
-                                ? FontWeight.w800
+                                ? FontWeight.w700
                                 : FontWeight.w500,
                             color: i == progress.todayIndex
                                 ? authDark
@@ -267,11 +267,10 @@ class _StreakCard extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text('$amount ${streak == 1 ? 'día' : 'días'}',
-                style: patientTitle(size: 28)
-                    .copyWith(fontWeight: FontWeight.w700)),
+                style: patientTitle(size: 28, weight: FontWeight.w700)),
           ),
           Text(streak == 0 ? 'Hoy puedes empezar' : 'Sigue así',
-              style: patientSubtitle(size: 12.5)),
+              style: patientSubtitle(size: 13)),
           const Spacer(),
           const SizedBox(height: 8),
           SizedBox(

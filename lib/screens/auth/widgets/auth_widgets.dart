@@ -6,11 +6,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../widgets/calm_icon.dart';
+import '../../../theme/calm_motion.dart';
 import '../../../theme/calm_theme.dart';
 
 const Color authBlue = CalmColors.primary;
 const Color authDark = CalmColors.text;
 const Color authGrey = CalmColors.textSecondary;
+
+/// Ancho máximo del contenido en las pantallas de acceso; el fondo siempre
+/// llena la pantalla.
+const double authMaxWidth = 480;
+
+/// Margen que centra el contenido en una pantalla de [width] de ancho.
+double authSide(double width) => math.max(0, (width - authMaxWidth) / 2);
 
 /// Fondo azul, cabecera y hoja clara con desplazamiento.
 class AuthStepLayout extends StatelessWidget {
@@ -43,10 +51,7 @@ class AuthStepLayout extends StatelessWidget {
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: Colors.white,
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: Stack(
+        body: Stack(
               fit: StackFit.expand,
               children: [
                 _Background(
@@ -60,12 +65,18 @@ class AuthStepLayout extends StatelessWidget {
                     child: ConstrainedBox(
                       constraints:
                           BoxConstraints(minHeight: constraints.maxHeight),
-                      child: IntrinsicHeight(
-                        child: Column(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: authSide(constraints.maxWidth)),
+                        child: IntrinsicHeight(
+                          child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             header,
                             Expanded(
+                              child: Reveal(
+                              distance: 56,
+                              duration: const Duration(milliseconds: 560),
                               child: Container(
                                 decoration: BoxDecoration(
                                   color: CalmColors.background,
@@ -82,8 +93,10 @@ class AuthStepLayout extends StatelessWidget {
                                 child: child,
                               ),
                             ),
+                            ),
                             SizedBox(height: 20 + safe.bottom),
                           ],
+                          ),
                         ),
                       ),
                     ),
@@ -91,8 +104,6 @@ class AuthStepLayout extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-        ),
       ),
     );
   }
@@ -258,9 +269,8 @@ class AuthStepHeader extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 title,
-                style: GoogleFonts.inter(
-                  fontSize: titleSize,
-                  fontWeight: FontWeight.w700,
+                style: calmHeadingFont(
+                  size: titleSize,
                   color: Colors.white,
                   height: 1.21,
                 ),
@@ -307,7 +317,9 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
     final radius = BorderRadius.circular(CalmRadius.button);
     final disabled = widget.onPressed == null && !widget.isLoading;
 
-    return Semantics(
+    return Pressable(
+      scale: disabled ? 1 : 0.975,
+      child: Semantics(
       button: true,
       enabled: !disabled,
       child: DecoratedBox(
@@ -369,6 +381,7 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
           ),
         ),
       ),
+    ),
     );
   }
 }

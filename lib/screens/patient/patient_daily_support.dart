@@ -7,6 +7,63 @@ import '../../services/mood_reminders.dart';
 import '../auth/widgets/account_form.dart';
 import 'daily_support_sheet.dart';
 import 'patient_card.dart';
+import '../../widgets/calm_toast.dart';
+
+/// Programa las notificaciones y guarda las preferencias en el usuario.
+/// Devuelve falso, avisando, si no se pudieron programar.
+Future<bool> saveDailySupport(
+  BuildContext context,
+  DocumentReference<Map<String, dynamic>> user,
+  DailySupport settings,
+) async {
+  void fail(String message) {
+    if (context.mounted) showAuthError(context, message);
+  }
+
+  try {
+    if (settings.active &&
+        MoodReminders.isSupported &&
+        !await MoodReminders.requestPermission()) {
+      fail('Activa las notificaciones en los ajustes del teléfono.');
+      return false;
+    }
+    await MoodReminders.apply(settings);
+    // Sin esperar al servidor: sin conexión se enviará al reconectar.
+    user.set({'dailySupport': settings.toMap()}, SetOptions(merge: true))
+        .catchError((Object e) {
+      debugPrint('No se pudo guardar el apoyo diario: $e');
+      fail('No se pudo guardar el apoyo diario.');
+    });
+    if (context.mounted) {
+      showCalmToast(
+        context,
+        settings.active
+            ? '¡Apoyo diario activado!'
+            : 'Apoyo diario desactivado',
+        message: settings.active
+            ? '${settings.topic} · ${settings.label}'
+            : null,
+        kind: settings.active ? CalmToastKind.success : CalmToastKind.info,
+      );
+    }
+    return true;
+  } catch (e) {
+    debugPrint('No se pudo cambiar el apoyo diario: $e');
+    fail('No se pudo cambiar el apoyo diario.');
+    return false;
+  }
+}
+
+/// Preferencias guardadas; sin tema elegido se propone el primer interés.
+DailySupport dailySupportOf(Map<String, dynamic>? user) {
+  final interests = user?['interests'];
+  return DailySupport.fromMap(
+    user?['dailySupport'],
+    fallbackTopic: interests is List && interests.isNotEmpty
+        ? '${interests.first}'
+        : null,
+  );
+}
 
 class DailySupportCard extends StatefulWidget {
   const DailySupportCard({super.key});
@@ -53,34 +110,10 @@ class _DailySupportCardState extends State<DailySupportCard> {
   Future<void> _save(DailySupport settings) async {
     if (_busy) return;
     setState(() => _busy = true);
-    try {
-      if (settings.active &&
-          MoodReminders.isSupported &&
-          !await MoodReminders.requestPermission()) {
-        if (mounted) {
-          showAuthError(context,
-              'Activa las notificaciones en los ajustes del teléfono.');
-        }
-        return;
-      }
-      await MoodReminders.apply(settings);
+    if (await saveDailySupport(context, _user, settings)) {
       _scheduled = settings;
-      // Sin esperar al servidor: sin conexión se enviará al reconectar.
-      _user.set({'dailySupport': settings.toMap()}, SetOptions(merge: true))
-          .catchError((Object e) {
-        debugPrint('No se pudo guardar el apoyo diario: $e');
-        if (mounted) {
-          showAuthError(context, 'No se pudo guardar el apoyo diario.');
-        }
-      });
-    } catch (e) {
-      debugPrint('No se pudo cambiar el apoyo diario: $e');
-      if (mounted) {
-        showAuthError(context, 'No se pudo cambiar el apoyo diario.');
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
+    if (mounted) setState(() => _busy = false);
   }
 
   @override
@@ -91,14 +124,7 @@ class _DailySupportCardState extends State<DailySupportCard> {
       stream: _snapshots,
       builder: (context, snapshot) {
         final data = snapshot.data?.data();
-        // Mientras no elija tema, se propone su primer interés.
-        final interests = data?['interests'];
-        final settings = DailySupport.fromMap(
-          data?['dailySupport'],
-          fallbackTopic: interests is List && interests.isNotEmpty
-              ? '${interests.first}'
-              : null,
-        );
+        final settings = dailySupportOf(data);
         if (data != null) _sync(settings);
         final canChange = data != null && !_busy;
 

@@ -5,7 +5,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
+import 'models/user_role.dart';
 import 'providers/psychologist_provider.dart';
+import 'screens/admin/admin_home_screen.dart';
 import 'services/mood_reminders.dart';
 import 'screens/auth/create_account_screen.dart';
 import 'screens/auth/login_screen.dart';
@@ -13,13 +15,17 @@ import 'screens/auth/professional_signup_screen.dart';
 import 'screens/auth/welcome_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/profile/view_profile_screen.dart';
+import 'screens/session/session_screens.dart';
 import 'screens/availability/manage_availability_screen.dart';
 import 'screens/appointments/appointment_history_screen.dart';
 import 'screens/psychologists/psychologist_catalog_screen.dart';
 import 'theme/calm_theme.dart';
+import 'widgets/calm_logo.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Sin esperar: la presentación inicial cubre la carga.
+  calmPreloadFonts();
   bool firestoreReady = false;
   try {
     await Firebase.initializeApp(
@@ -56,6 +62,8 @@ class CalmSpaceApp extends StatelessWidget {
         title: 'CalmSpace',
         debugShowCheckedModeBanner: false,
         theme: calmTheme(),
+        // Presentación animada del logo al abrir la app.
+        builder: (context, child) => CalmSplash(child: child!),
         routes: {
           '/login': (context) => const LoginScreen(),
           // El rol llega desde la pantalla de Bienvenida.
@@ -67,38 +75,37 @@ class CalmSpaceApp extends StatelessWidget {
                 ? const ProfessionalSignUpScreen()
                 : const CreateAccountScreen();
           },
-          '/psicologos': (context) => const PsychologistCatalogScreen(),
-          '/historial-citas': (context) => const AppointmentHistoryScreen(),
-          '/disponibilidad': (context) =>
-              ManageAvailabilityScreen(firestoreReady: firestoreReady),
-          '/perfil': (context) {
-            final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-            return ViewProfileScreen(uid: uid, isOwnProfile: true);
-          },
+          // Las rutas con nombre también pasan por el control de rol: en la
+          // web se pueden abrir escribiendo la dirección.
+          '/psicologos': (context) => const _SessionGate(
+                builder: _onlyPatient,
+              ),
+          '/historial-citas': (context) => const _SessionGate(
+                builder: _history,
+              ),
+          '/disponibilidad': (context) => _SessionGate(
+                builder: (role, uid, data) =>
+                    role == UserRole.psychologist
+                        ? ManageAvailabilityScreen(
+                            firestoreReady: firestoreReady,
+                            psychologistId: uid,
+                          )
+                        : const NoAccessScreen(),
+              ),
+          '/perfil': (context) => const _SessionGate(builder: _profile),
         },
-        home: StreamBuilder<User?>(
-          stream: FirebaseAuth.instance.authStateChanges(),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Scaffold(
-                backgroundColor: Color(0xFFF4F6FB),
-                body: Center(
-                  child: CircularProgressIndicator(color: Color(0xFF1D35B4)),
-                ),
-              );
-            }
-
-            if (!snapshot.hasData || snapshot.data == null) {
-              return const WelcomeScreen();
-            }
-
-            final uid = snapshot.data!.uid;
-
-            return _UserGate(
-              key: ValueKey('user_doc_$uid'),
-              uid: uid,
-              firestoreReady: firestoreReady,
-            );
+        home: _SessionGate(
+          builder: (role, uid, data) => switch (role) {
+            UserRole.admin => AdminHomeScreen(
+                name: '${data['name'] ?? ''}',
+                email: '${data['email'] ?? ''}',
+              ),
+            // La key rehace el inicio si cambia el rol.
+            UserRole.patient || UserRole.psychologist => HomeScreen(
+                key: ValueKey(role),
+                role: role,
+                firestoreReady: firestoreReady,
+              ),
           },
         ),
       ),
@@ -106,19 +113,90 @@ class CalmSpaceApp extends StatelessWidget {
   }
 }
 
+/// Pantalla que corresponde a un rol ya comprobado.
+typedef _RoleBuilder = Widget Function(
+  UserRole role,
+  String uid,
+  Map<String, dynamic> data,
+);
+
+Widget _onlyPatient(UserRole role, String uid, Map<String, dynamic> data) =>
+    role == UserRole.patient
+        ? const PsychologistCatalogScreen()
+        : const NoAccessScreen();
+
+Widget _history(UserRole role, String uid, Map<String, dynamic> data) =>
+    role == UserRole.admin
+        ? const NoAccessScreen()
+        : const AppointmentHistoryScreen();
+
+Widget _profile(UserRole role, String uid, Map<String, dynamic> data) =>
+    role == UserRole.admin
+        ? const NoAccessScreen()
+        : ViewProfileScreen(uid: uid, isOwnProfile: true);
+
+// ── SESIÓN ─────────────────────────────────────────────────────────────────
+/// Sin sesión muestra la Bienvenida; con ella, comprueba la cuenta y el rol
+/// antes de construir cualquier pantalla.
+class _SessionGate extends StatefulWidget {
+  const _SessionGate({required this.builder});
+
+  final _RoleBuilder builder;
+
+  @override
+  State<_SessionGate> createState() => _SessionGateState();
+}
+
+class _SessionGateState extends State<_SessionGate> {
+  // Una sola escucha: si se repitiera, el inicio volvería a empezar.
+  final Stream<User?> _session = FirebaseAuth.instance.authStateChanges();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: _session,
+      // Fundido entre la carga, la Bienvenida y la cuenta.
+      builder: (context, snapshot) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 450),
+        child: _screen(snapshot),
+      ),
+    );
+  }
+
+  Widget _screen(AsyncSnapshot<User?> snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const SessionLoadingScreen();
+        }
+
+        final user = snapshot.data;
+        if (user == null) {
+          return const WelcomeScreen();
+        }
+
+        return _UserGate(
+          key: ValueKey('user_doc_${user.uid}'),
+          uid: user.uid,
+          builder: widget.builder,
+        );
+  }
+}
+
 // ── USER GATE ──────────────────────────────────────────────────────────────
 /// Decide qué ve un usuario con sesión según su documento. Escucha los cambios
 /// para que un psicólogo recién registrado vea "Cuenta en revisión" y no el
 /// inicio mientras sus datos aún se están guardando.
+///
+/// Ante la duda (error, cuenta sin datos o rol desconocido) no abre ningún
+/// inicio.
 class _UserGate extends StatefulWidget {
   const _UserGate({
     super.key,
     required this.uid,
-    required this.firestoreReady,
+    required this.builder,
   });
 
   final String uid;
-  final bool firestoreReady;
+  final _RoleBuilder builder;
 
   @override
   State<_UserGate> createState() => _UserGateState();
@@ -146,165 +224,57 @@ class _UserGateState extends State<_UserGate> {
       // La key descarta el error anterior al reintentar.
       key: ValueKey(_attempt),
       stream: _userDoc,
-      builder: (context, userSnap) {
+      builder: (context, userSnap) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 450),
+        child: _screen(userSnap),
+      ),
+    );
+  }
+
+  Widget _screen(
+      AsyncSnapshot<DocumentSnapshot<Map<String, dynamic>>> userSnap) {
         // Sin poder leer la cuenta no se sabe si puede entrar al inicio.
         if (userSnap.hasError) {
-          return _ErrorScreen(onRetry: _retry);
+          return SessionErrorScreen(onRetry: _retry);
         }
 
         if (!userSnap.hasData) {
-          return const _LoadingScreen();
+          return const SessionLoadingScreen();
         }
 
         // Sin datos todavía no se sabe el rol: no se muestra el inicio.
         final data = userSnap.data!.data();
         if (data == null) {
-          return const _LoadingScreen(canSignOut: true);
+          // La caché puede ir por detrás; el servidor confirma que no existe.
+          return userSnap.data!.metadata.isFromCache
+              ? const SessionLoadingScreen(canSignOut: true)
+              : SessionErrorScreen(
+                  message: 'No encontramos los datos de tu cuenta.',
+                  onRetry: _retry,
+                );
         }
 
-        final role = data['role'] ?? 'Paciente';
+        final role = UserRole.from(data['role']);
+        if (role == null) {
+          final saved = '${data['role'] ?? ''}'.trim();
+          return SessionErrorScreen(
+            title: 'No reconocemos tu rol',
+            message: saved.isEmpty
+                ? 'Tu cuenta no tiene un rol asignado.'
+                : 'El rol «$saved» no es válido.',
+            onRetry: _retry,
+          );
+        }
+
         final status = data['status'] ?? 'activo';
-
-        if (role == 'Psicólogo' &&
+        if (role == UserRole.psychologist &&
             (status == 'pendiente' || status == 'rechazado')) {
-          return _PendingScreen();
+          return PendingAccountScreen(
+            rejected: status == 'rechazado',
+            reason: '${data['rejectionReason'] ?? ''}'.trim(),
+          );
         }
 
-        return HomeScreen(firestoreReady: widget.firestoreReady);
-      },
-    );
-  }
-}
-
-class _LoadingScreen extends StatelessWidget {
-  const _LoadingScreen({this.canSignOut = false});
-
-  /// Permite salir si los datos de la cuenta no llegan.
-  final bool canSignOut;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF4F6FB),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(color: Color(0xFF1D35B4)),
-            if (canSignOut) ...[
-              const SizedBox(height: 24),
-              const Text(
-                'Cargando los datos de tu cuenta…',
-                style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: () => FirebaseAuth.instance.signOut(),
-                child: const Text('Cerrar sesión'),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorScreen extends StatelessWidget {
-  const _ErrorScreen({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF4F6FB),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.cloud_off_rounded,
-                size: 64,
-                color: Color(0xFF1D35B4),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'No pudimos cargar tu cuenta',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1E293B),
-                ),
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'Revisa tu conexión e intenta de nuevo.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 32),
-              FilledButton(
-                onPressed: onRetry,
-                child: const Text('Reintentar'),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: () => FirebaseAuth.instance.signOut(),
-                child: const Text('Cerrar sesión'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ── PENDING SCREEN ─────────────────────────────────────────────────────────
-class _PendingScreen extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF4F6FB),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.hourglass_top_rounded,
-                size: 64,
-                color: Color(0xFF1D35B4),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Cuenta en revisión',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1E293B),
-                ),
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'Tu cuenta de psicólogo está siendo verificada.\nTe notificaremos cuando sea aprobada.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 32),
-              OutlinedButton(
-                onPressed: () => FirebaseAuth.instance.signOut(),
-                child: const Text('Cerrar sesión'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+        return widget.builder(role, widget.uid, data);
   }
 }

@@ -80,6 +80,8 @@ flutter:
     - assets/images/nav/
     - assets/images/icons/
     - assets/images/animo/
+    # google_fonts usa estos archivos por su nombre, sin descargarlos.
+    - assets/google_fonts/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

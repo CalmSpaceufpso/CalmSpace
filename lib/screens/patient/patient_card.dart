@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../auth/widgets/auth_widgets.dart';
 import '../../widgets/calm_icon.dart';
 import '../../theme/calm_theme.dart';
+import '../../theme/calm_motion.dart';
 
 const Color patientBackground = CalmColors.background;
 const Color patientMuted = CalmColors.textFaint;
@@ -15,17 +16,23 @@ const double patientGap = 14;
 const double patientPadding = 14;
 const double patientRadius = CalmRadius.card;
 
-/// Título de tarjeta de la guía: 19/600.
-TextStyle patientTitle({double size = 19}) => GoogleFonts.inter(
-      fontSize: size,
-      fontWeight: FontWeight.w600,
-      color: authDark,
-      height: 1.3,
-    );
+/// Títulos: desde 16 con la fuente de títulos; las filas, con la de texto.
+TextStyle patientTitle({
+  double size = 19,
+  FontWeight weight = FontWeight.w600,
+}) =>
+    size >= 16
+        ? calmHeadingFont(
+            size: size, weight: weight, color: authDark, height: 1.3)
+        : calmBodyFont(
+            size: size, weight: weight, color: authDark, height: 1.3);
 
 /// Texto de apoyo: 14/400.
-TextStyle patientSubtitle({double size = 14}) =>
-    GoogleFonts.inter(fontSize: size, color: authGrey, height: 1.35);
+TextStyle patientSubtitle({
+  double size = 14,
+  FontWeight weight = FontWeight.w400,
+}) =>
+    calmBodyFont(size: size, weight: weight, color: authGrey);
 
 /// Tarjeta blanca redondeada con sombra suave.
 class PatientCard extends StatelessWidget {
@@ -86,14 +93,19 @@ class PatientButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.compact = false,
   });
 
   final String label;
   final VoidCallback onPressed;
 
+  /// Versión de 32 de alto para listas.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
-    return FilledButton(
+    return Pressable(
+      child: FilledButton(
       onPressed: onPressed,
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith(
@@ -102,14 +114,15 @@ class PatientButton extends StatelessWidget {
               : CalmColors.tint,
         ),
         foregroundColor: const WidgetStatePropertyAll(CalmColors.primary),
-        padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 14)),
-        minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+        padding: WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: compact ? 12 : 14)),
+        minimumSize: WidgetStatePropertyAll(Size(0, compact ? 32 : 40)),
         visualDensity: VisualDensity.standard,
       ),
       child: Text(label,
-          style:
-              GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600)),
+          style: GoogleFonts.inter(
+              fontSize: compact ? 12.5 : 14, fontWeight: FontWeight.w700)),
+    ),
     );
   }
 }

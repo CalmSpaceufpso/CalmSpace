@@ -8,6 +8,8 @@ import '../legal_screen.dart';
 import 'auth_widgets.dart';
 import '../../../widgets/calm_icon.dart';
 import '../../../theme/calm_theme.dart';
+import '../../../widgets/calm_underline.dart';
+import '../../../widgets/calm_toast.dart';
 
 const String _assets = 'assets/images/register';
 
@@ -16,17 +18,8 @@ final RegExp _emailFormat = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 /// Formato `nombre@dominio.com`.
 bool isValidEmail(String email) => _emailFormat.hasMatch(email.trim());
 
-void showAuthError(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content:
-          Text(message, style: GoogleFonts.inter(fontWeight: FontWeight.w500)),
-      backgroundColor: CalmColors.coral,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    ),
-  );
-}
+void showAuthError(BuildContext context, String message) =>
+    showCalmToast(context, message, kind: CalmToastKind.error);
 
 /// Datos de la cuenta. Viven en la pantalla del paso 1 para conservarse al
 /// volver desde el paso 2; la contraseña solo existe en memoria.
@@ -321,7 +314,7 @@ InputDecoration authInputDecoration({
     focusedBorder: success ?? border(CalmColors.primary, 2),
     errorBorder: border(CalmColors.coral, 1.5),
     focusedErrorBorder: border(CalmColors.coral, 1.5),
-    errorStyle: GoogleFonts.inter(fontSize: 12, color: CalmColors.coral),
+    errorStyle: GoogleFonts.inter(fontSize: 12, color: CalmColors.errorText),
   );
 }
 
@@ -526,7 +519,7 @@ class LoginLink extends StatelessWidget {
           '¿Ya tienes cuenta?',
           style: GoogleFonts.inter(
             fontSize: 15.5,
-            color: const Color(0xFF7C8AA0),
+            color: CalmColors.textFaint,
             height: 1.21,
           ),
         ),
@@ -551,7 +544,7 @@ class LoginLink extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 1.5),
-              SvgPicture.asset('$_assets/subrayado_login.svg'),
+              const CalmUnderline(width: 96),
             ],
           ),
         ),

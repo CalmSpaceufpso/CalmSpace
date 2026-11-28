@@ -109,8 +109,7 @@ class _DailySupportSheetState extends State<_DailySupportSheet> {
           ),
           const SizedBox(height: 18),
           Text('Apoyo diario',
-              style: patientTitle(size: 21)
-                  .copyWith(fontWeight: FontWeight.w700)),
+              style: patientTitle(size: 22, weight: FontWeight.w700)),
           Text('Recibe mensajes cortos para cuidarte durante el día',
               style: patientSubtitle(size: 13)),
           if (!MoodReminders.isSupported) ...[

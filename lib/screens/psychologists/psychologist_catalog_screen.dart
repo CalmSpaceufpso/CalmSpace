@@ -9,7 +9,11 @@ import 'widgets/search_bar_widget.dart';
 import 'widgets/filter_chips_widget.dart';
 import 'widgets/loading_skeleton_widget.dart';
 import 'widgets/empty_state_widget.dart';
-import '../../utils/seed_data.dart';
+import '../../theme/calm_theme.dart';
+import '../../widgets/calm_icon.dart';
+import '../patient/patient_card.dart';
+import '../../widgets/calm_underline.dart';
+import '../../widgets/calm_ui.dart';
 
 class PsychologistCatalogScreen extends StatefulWidget {
   const PsychologistCatalogScreen({super.key});
@@ -21,15 +25,12 @@ class PsychologistCatalogScreen extends StatefulWidget {
 
 class _PsychologistCatalogScreenState
     extends State<PsychologistCatalogScreen> {
-  static const Color _primary  = Color(0xFF1D35B4);
-  static const Color _bg       = Color(0xFFF4F6FB);
-  static const Color _textMain = Color(0xFF1E293B);
-  static const Color _textSub  = Color(0xFF64748B);
-
   String  _search            = '';
   String? _selectedSpecialty;
   String? _selectedModalidad;
   bool    _onlyAvail         = false;
+  /// Tema elegido en los chips; nulo es "Todos".
+  String? _selectedArea;
   String? _error;
 
   @override
@@ -47,167 +48,281 @@ class _PsychologistCatalogScreenState
     }
   }
 
-  List<PsychologistModel> _filtered(List<PsychologistModel> all) {
+  CatalogFilters get _filters => (
+        area: _selectedArea,
+        specialty: _selectedSpecialty,
+        modality: _selectedModalidad,
+      );
+
+  void _apply(CatalogFilters filters) => setState(() {
+        _selectedArea = filters.area;
+        _selectedSpecialty = filters.specialty;
+        _selectedModalidad = filters.modality;
+      });
+
+  List<PsychologistModel> _filtered(
+    List<PsychologistModel> all,
+    CatalogFilters filters,
+  ) {
+    final search = _search.toLowerCase();
     return all.where((p) {
-      final matchSearch = p.name.toLowerCase().contains(_search.toLowerCase()) ||
-          p.specialty.toLowerCase().contains(_search.toLowerCase());
-      final matchSpec   = _selectedSpecialty == null || p.specialty == _selectedSpecialty;
-      final matchMod    = _selectedModalidad == null ||
-          (p.modalidad?.toLowerCase() == _selectedModalidad!.toLowerCase());
-      final matchAvail  = !_onlyAvail || p.isAvailable;
-      return matchSearch && matchSpec && matchMod && matchAvail;
+      final matchSearch = p.name.toLowerCase().contains(search) ||
+          p.specialty.toLowerCase().contains(search);
+      final matchSpec =
+          filters.specialty == null || p.specialty == filters.specialty;
+      final matchMod = filters.modality == null ||
+          p.modalidad?.toLowerCase() == filters.modality!.toLowerCase();
+      final matchAvail = !_onlyAvail || p.isAvailable;
+      final matchArea =
+          filters.area == null || p.topics.contains(filters.area);
+      return matchSearch &&
+          matchSpec &&
+          matchMod &&
+          matchAvail &&
+          matchArea;
     }).toList();
   }
 
-  bool get _hasActiveFilters =>
-      _selectedSpecialty != null || _selectedModalidad != null || _onlyAvail;
+  bool get _hasActiveFilters => _filters != noFilters || _onlyAvail;
 
-  void _clearFilters() => setState(() {
-        _selectedSpecialty = null;
-        _selectedModalidad = null;
-        _onlyAvail = false;
-      });
+  void _clearFilters() {
+    _onlyAvail = false;
+    _apply(noFilters);
+  }
 
-  List<String> _specialties(List<PsychologistModel> all) =>
-      all.map((p) => p.specialty).toSet().toList()..sort();
+  /// Valores distintos que existen en los datos.
+  List<String> _distinct(Iterable<String?> values) => values
+      .whereType<String>()
+      .where((v) => v.isNotEmpty)
+      .toSet()
+      .toList()
+    ..sort();
+
+  void _openFilters(List<PsychologistModel> all) {
+    showCatalogFilters(
+      context,
+      specialties: _distinct(all.map((p) => p.specialty)),
+      modalities: _distinct(all.map((p) => p.modalidad)),
+      initial: _filters,
+      countFor: (filters) => _filtered(all, filters).length,
+      onChanged: _apply,
+      onRefresh: _load,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final provider  = context.watch<PsychologistProvider>();
-    final filtered  = _filtered(provider.psychologists);
-    final specialties = _specialties(provider.psychologists);
+    final filtered  = _filtered(provider.psychologists, _filters);
+    final sheetFilters = [_selectedSpecialty, _selectedModalidad]
+        .whereType<String>()
+        .length;
+
+    // Margen lateral que además centra el contenido en pantallas anchas.
+    final width = MediaQuery.sizeOf(context).width;
+    final side = width > 594 ? (width - 560) / 2 : patientMargin;
+    final inset = EdgeInsets.symmetric(horizontal: side);
 
     return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        automaticallyImplyLeading: false,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Psicólogos',
-                style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: _textMain,
-                    letterSpacing: -0.5)),
-            Text('Encuentra tu acompañante ideal',
-                style: TextStyle(
-                    fontSize: 12,
-                    color: _textSub,
-                    fontWeight: FontWeight.w400)),
-          ],
+      backgroundColor: patientBackground,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFF8FAFD), patientBackground],
+          ),
         ),
-        actions: [
-          IconButton(
-            onPressed: () => SeedData.injectDummyPsychologists(context),
-            icon: const Icon(Icons.bug_report, color: Colors.redAccent),
-            tooltip: 'Inyectar Data (Dev)',
-          ),
-          IconButton(
-            onPressed: _load,
-            icon: const Icon(Icons.refresh_rounded, color: _primary),
-            tooltip: 'Actualizar',
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: RefreshIndicator(
-        color: _primary,
-        onRefresh: _load,
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            // ── Buscador ───────────────────────────────────────────────
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: SearchBarWidget(
-                  onChanged: (v) => setState(() => _search = v),
-                ),
-              ),
-            ),
-
-            // ── Filtros ────────────────────────────────────────────────
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(0, 12, 0, 4),
-                child: FilterChipsWidget(
-                  specialties: specialties,
-                  selectedSpecialty: _selectedSpecialty,
-                  selectedModalidad: _selectedModalidad,
-                  hasActiveFilters: _hasActiveFilters,
-                  onSpecialtySelected: (v) =>
-                      setState(() => _selectedSpecialty = v),
-                  onModalidadSelected: (v) =>
-                      setState(() => _selectedModalidad = v),
-                  onClearFilters: _clearFilters,
-                ),
-              ),
-            ),
-
-            // ── Contador ───────────────────────────────────────────────
-            if (!provider.isLoading && _error == null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-                  child: Text(
-                    '${filtered.length} psicólogo${filtered.length != 1 ? 's' : ''} encontrado${filtered.length != 1 ? 's' : ''}',
-                    style: const TextStyle(
-                        fontSize: 12,
-                        color: _textSub,
-                        fontWeight: FontWeight.w500),
+        child: SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            color: CalmColors.primary,
+            onRefresh: _load,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: inset.copyWith(top: patientGap),
+                  sliver: SliverToBoxAdapter(
+                    child: _Header(
+                      activeFilters: sheetFilters,
+                      onFilters: () =>
+                          _openFilters(provider.psychologists),
+                    ),
                   ),
                 ),
-              ),
 
-            // ── Contenido ──────────────────────────────────────────────
-            if (provider.isLoading)
-              const SliverToBoxAdapter(child: LoadingSkeletonWidget())
-            else if (_error != null)
-              SliverFillRemaining(
-                child: EmptyStateWidget(
-                  searchQuery: _search,
-                  hasFilters: _hasActiveFilters,
-                  onClearFilters: _clearFilters,
+                SliverPadding(
+                  padding: inset.copyWith(top: 16),
+                  sliver: SliverToBoxAdapter(
+                    child: SearchBarWidget(
+                      onChanged: (v) => setState(() => _search = v),
+                    ),
+                  ),
                 ),
-              )
-            else if (filtered.isEmpty)
-              SliverFillRemaining(
-                child: EmptyStateWidget(
-                  searchQuery: _search,
-                  hasFilters: _hasActiveFilters,
-                  onClearFilters: _clearFilters,
+
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                        side - patientMargin, 14, side - patientMargin, 10),
+                    child: AreaChipsRow(
+                      selected: _selectedArea,
+                      onSelected: (v) => setState(() => _selectedArea = v),
+                    ),
+                  ),
                 ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) => Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: PsychologistCard(
-                        psychologist: filtered[i],
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => PsychologistDetailScreen(
-                                psychologist: filtered[i]),
-                          ),
-                        ),
+
+                if (sheetFilters > 0)
+                  SliverPadding(
+                    padding: inset.copyWith(bottom: 8),
+                    sliver: SliverToBoxAdapter(
+                      child:
+                          ActiveFilters(filters: _filters, onChanged: _apply),
+                    ),
+                  ),
+
+                // ── Contenido ────────────────────────────────────────────
+                if (provider.isLoading)
+                  const SliverToBoxAdapter(child: LoadingSkeletonWidget())
+                else if (_error != null && provider.psychologists.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: inset,
+                      child: CalmStateCard(
+                        icon: 'buscar',
+                        title: 'No se pudieron cargar los psicólogos',
+                        text: 'Revisa tu conexión e inténtalo de nuevo.',
+                        action: 'Reintentar',
+                        onAction: _load,
                       ),
                     ),
-                    childCount: filtered.length,
+                  )
+                else if (filtered.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: EmptyStateWidget(
+                      searchQuery: _search,
+                      hasFilters: _hasActiveFilters,
+                      topic: _selectedArea,
+                      onClearFilters: _clearFilters,
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: inset.copyWith(bottom: 32),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, i) => Padding(
+                          padding:
+                              const EdgeInsets.only(bottom: patientGap),
+                          child: PsychologistCard(
+                            key: ValueKey(filtered[i].id),
+                            psychologist: filtered[i],
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PsychologistDetailScreen(
+                                    psychologist: filtered[i]),
+                              ),
+                            ),
+                          ),
+                        ),
+                        childCount: filtered.length,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Etiqueta, botón de filtros y título.
+class _Header extends StatelessWidget {
+  const _Header({required this.activeFilters, required this.onFilters});
+
+  /// Filtros activos que no se ven en la fila de temas.
+  final int activeFilters;
+  final VoidCallback onFilters;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: CalmColors.tint,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CalmIcon('buscar', size: 17),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          'Tu bienestar, primero',
+                          style: patientSubtitle(size: 13, weight: FontWeight.w700)
+                              .copyWith(
+                                color: CalmColors.primary,
+                              ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
+            ),
+            Badge(
+              isLabelVisible: activeFilters > 0,
+              backgroundColor: CalmColors.primary,
+              label: Text('$activeFilters'),
+              child: Material(
+                color: CalmColors.tint,
+                shape: const CircleBorder(),
+                child: IconButton(
+                  tooltip: 'Filtros',
+                  onPressed: onFilters,
+                  icon: const CalmIcon('filtro', size: 22),
+                ),
+              ),
+            ),
           ],
         ),
-      ),
+        const SizedBox(height: 8),
+        Text(
+          'Encuentra',
+          style: patientSubtitle(size: 18)
+              .copyWith(color: CalmColors.textFaint),
+        ),
+        // En una sola línea; se reduce si no cabe.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Psicólogos',
+            maxLines: 1,
+            softWrap: false,
+            style: patientTitle(size: 32, weight: FontWeight.w700)
+                .copyWith(
+                  height: 1.15,
+                ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        const CalmUnderline(),
+      ],
     );
   }
 }

@@ -1,29 +1,23 @@
+// "Mis horarios" del psicólogo (según la captura del diseño).
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-// ── DATA MODELS ──────────────────────────────────────────────────────────────
+import '../../theme/calm_theme.dart';
+import '../../widgets/calm_icon.dart';
+import '../../widgets/calm_segmented.dart';
+import '../../widgets/calm_toast.dart';
+import '../../widgets/dashed_box.dart';
+import '../auth/widgets/auth_widgets.dart';
+import '../patient/daily_support_sheet.dart' show CalmSwitch;
+import '../patient/patient_card.dart';
+import '../psychologist/psych_widgets.dart';
+import 'availability_plan.dart';
+import 'availability_sheets.dart';
+import '../../widgets/calm_ui.dart';
 
-class ScheduleSlot {
-  const ScheduleSlot({
-    required this.id,
-    required this.day,
-    required this.startTime,
-    required this.endTime,
-  });
-
-  final String id;
-  final String day;
-  final String startTime;
-  final String endTime;
-
-  String get label => '$startTime - $endTime';
-
-  Map<String, dynamic> toMap() {
-    return {'id': id, 'day': day, 'startTime': startTime, 'endTime': endTime};
-  }
-}
+export 'availability_plan.dart' show ScheduleSlot;
 
 // ── REPOSITORY ───────────────────────────────────────────────────────────────
 
@@ -43,37 +37,17 @@ class AvailabilityRepository {
       .collection('settings')
       .doc('availability');
 
-  Stream<Set<String>> selectedSlotIds() {
-    return _availabilityDoc.snapshots().map((snapshot) {
-      final data = snapshot.data();
-      final slots = data?['slots'];
-      if (slots is! List) return <String>{};
-      return slots
-          .whereType<Map>()
-          .map((slot) => slot['id'])
-          .whereType<String>()
-          .toSet();
-    });
-  }
+  Stream<WeekPlan> plan() => _availabilityDoc
+      .snapshots()
+      .map((snapshot) => WeekPlan.fromData(snapshot.data()));
 
-  Stream<Set<String>> occupiedSlotIds() {
-    return _firestore
-        .collection('appointments')
-        .where('psychologistId', isEqualTo: _psychologistId)
-        .where('status', whereIn: ['scheduled', 'confirmed'])
-        .snapshots()
-        .map((snapshot) {
-          return snapshot.docs
-              .map((doc) => doc.data()['slotId'])
-              .whereType<String>()
-              .toSet();
-        });
-  }
-
-  Future<void> saveAvailability(List<ScheduleSlot> slots) {
+  Future<void> savePlan(WeekPlan plan) {
     return _availabilityDoc.set({
       'psychologistId': _psychologistId,
-      'slots': slots.map((slot) => slot.toMap()).toList(),
+      'slots': plan.slots().map((slot) => slot.toMap()).toList(),
+      'ranges': plan.rangeMaps(),
+      'sessionMinutes': plan.sessionMinutes,
+      'breakMinutes': plan.breakMinutes,
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
@@ -86,14 +60,12 @@ class ManageAvailabilityScreen extends StatefulWidget {
     super.key,
     required this.firestoreReady,
     this.psychologistId = 'psicologo-demo',
-    this.onBack,
   });
 
   static const routeName = '/availability';
 
   final bool firestoreReady;
   final String psychologistId;
-  final VoidCallback? onBack;
 
   @override
   State<ManageAvailabilityScreen> createState() =>
@@ -101,130 +73,151 @@ class ManageAvailabilityScreen extends StatefulWidget {
 }
 
 class _ManageAvailabilityScreenState extends State<ManageAvailabilityScreen> {
-  // ── THEME CONSTANTS ───────────────────────────────────────────────────────
-  static const Color _primary   = Color(0xFF2B5BFF);
-  static const Color _bg        = Color(0xFFF4F6FB);
-  static const Color _textMain  = Color(0xFF0D1B3E);
-  static const Color _textSub   = Color(0xFF8A94A6);
-  static const Color _occupied  = Color(0xFFFF6B35);
-  static const Color _selected  = Color(0xFF2B5BFF);
-  static const Color _success   = Color(0xFF10B981);
+  static const _titles = [
+    'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo', //
+  ];
+  static const _letters = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
-  // ── STATE ─────────────────────────────────────────────────────────────────
   AvailabilityRepository? _repository;
-  final Set<String> _selectedSlotIds = {};
-  final Set<String> _occupiedSlotIds = {};
-  StreamSubscription<Set<String>>? _selectedSub;
-  StreamSubscription<Set<String>>? _occupiedSub;
+  StreamSubscription<WeekPlan>? _subscription;
 
-  bool _loadedSavedSlots = false;
+  /// Nulo mientras carga: así no se puede guardar encima de lo que hay.
+  WeekPlan? _plan;
+  bool _loadFailed = false;
   bool _isSaving = false;
   String? _errorMessage;
+  int _day = 0;
 
-  // ── DATA ──────────────────────────────────────────────────────────────────
-  static const _days = [
-    'Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado',
-  ];
+  /// Franjas de los días apagados, para recuperarlas al encenderlos.
+  final Map<String, List<TimeRange>> _switchedOff = {};
 
-  static const _dayLabels = {
-    'Lunes': 'Lun', 'Martes': 'Mar', 'Miercoles': 'Mié',
-    'Jueves': 'Jue', 'Viernes': 'Vie', 'Sabado': 'Sáb',
-  };
-
-  static const _timeRanges = [
-    ('08:00', '09:00'), ('09:00', '10:00'),
-    ('10:00', '11:00'), ('11:00', '12:00'),
-    ('14:00', '15:00'), ('15:00', '16:00'),
-    ('16:00', '17:00'), ('17:00', '18:00'),
-  ];
-
-  late final List<ScheduleSlot> _slots = [
-    for (final day in _days)
-      for (final r in _timeRanges)
-        ScheduleSlot(
-          id: '${day.toLowerCase()}-${r.$1}',
-          day: day,
-          startTime: r.$1,
-          endTime: r.$2,
-        ),
-  ];
-
-  // ── LIFECYCLE ─────────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
     if (widget.firestoreReady) {
-      _repository = AvailabilityRepository(
-        psychologistId: widget.psychologistId,
-      );
+      _repository =
+          AvailabilityRepository(psychologistId: widget.psychologistId);
+      _load();
+    } else {
+      _plan = WeekPlan();
     }
-    _listenToFirestore();
   }
 
-  void _listenToFirestore() {
-    if (!widget.firestoreReady || _repository == null) return;
-
-    _selectedSub = _repository!.selectedSlotIds().listen((ids) {
-      if (!mounted || _loadedSavedSlots) return;
-      setState(() {
-        _selectedSlotIds..clear()..addAll(ids);
-        _loadedSavedSlots = true;
-      });
-    });
-
-    _occupiedSub = _repository!.occupiedSlotIds().listen((ids) {
-      if (!mounted) return;
-      setState(() {
-        _occupiedSlotIds..clear()..addAll(ids);
-        _selectedSlotIds.removeAll(ids);
-      });
-    });
+  void _load() {
+    _subscription?.cancel();
+    _subscription = _repository!.plan().listen(
+      (plan) {
+        // Solo la primera vez, para no pisar cambios sin guardar.
+        if (mounted && _plan == null) setState(() => _plan = plan);
+      },
+      onError: (Object e) {
+        debugPrint('No se pudo cargar la disponibilidad: $e');
+        if (mounted) setState(() => _loadFailed = true);
+      },
+    );
   }
 
   @override
   void dispose() {
-    _selectedSub?.cancel();
-    _occupiedSub?.cancel();
+    _subscription?.cancel();
     super.dispose();
   }
 
   // ── ACTIONS ───────────────────────────────────────────────────────────────
-  void _toggleSlot(ScheduleSlot slot) {
-    if (_occupiedSlotIds.contains(slot.id)) return;
-    setState(() {
-      _errorMessage = null;
-      if (_selectedSlotIds.contains(slot.id)) {
-        _selectedSlotIds.remove(slot.id);
-      } else {
-        _selectedSlotIds.add(slot.id);
-      }
-    });
+
+  String get _key => availabilityDays[_day];
+
+  List<TimeRange> get _ranges => _plan?.ranges[_key] ?? const [];
+
+  void _change(VoidCallback change) => setState(() {
+        _errorMessage = null;
+        change();
+      });
+
+  void _setRanges(String day, List<TimeRange> ranges) {
+    if (ranges.isEmpty) {
+      _plan!.ranges.remove(day);
+    } else {
+      _plan!.ranges[day] = ranges..sort((a, b) => a.start.compareTo(b.start));
+    }
   }
 
-  void _toggleDay(String day) {
-    final daySlots = _slots
-        .where((s) => s.day == day && !_occupiedSlotIds.contains(s.id))
-        .toList();
-    final allSelected = daySlots.every((s) => _selectedSlotIds.contains(s.id));
-    setState(() {
-      _errorMessage = null;
-      if (allSelected) {
-        for (final s in daySlots) _selectedSlotIds.remove(s.id);
-      } else {
-        for (final s in daySlots) _selectedSlotIds.add(s.id);
+  void _toggleDay(bool on) => _change(() {
+        if (on) {
+          _setRanges(
+            _key,
+            [...?_switchedOff[_key]].isEmpty
+                ? [const TimeRange(9 * 60, 12 * 60)]
+                : [..._switchedOff[_key]!],
+          );
+        } else {
+          _switchedOff[_key] = [..._ranges];
+          _setRanges(_key, []);
+        }
+      });
+
+  /// Añade una franja o cambia la de la posición [index].
+  Future<void> _editRange([int? index]) async {
+    final day = _key;
+    final others = [
+      for (final (i, range) in _ranges.indexed)
+        if (i != index) range,
+    ];
+    final range = await showRangeSheet(
+      context,
+      initial: index == null ? null : _ranges[index],
+      others: others,
+      sessionMinutes: _plan!.sessionMinutes,
+    );
+    if (range != null && mounted) {
+      _change(() => _setRanges(day, [...others, range]));
+    }
+  }
+
+  void _removeRange(int index) => _change(() {
+        _setRanges(_key, [..._ranges]..removeAt(index));
+      });
+
+  Future<void> _copy() async {
+    if (_ranges.isEmpty) {
+      showCalmToast(
+        context,
+        'Primero añade una franja a este día.',
+        kind: CalmToastKind.info,
+      );
+      return;
+    }
+    final source = _day;
+    final targets = await showCopySheet(
+      context,
+      from: _titles[source],
+      days: {
+        for (var i = 0; i < 7; i++)
+          if (i != source) i: _titles[i],
+      },
+    );
+    if (targets == null || targets.isEmpty || !mounted) return;
+    _change(() {
+      final ranges = [..._plan!.ranges[availabilityDays[source]]!];
+      for (final i in targets) {
+        _setRanges(availabilityDays[i], [...ranges]);
       }
     });
+    showCalmToast(
+      context,
+      'Horario copiado',
+      message: 'Pulsa "Guardar horarios" para conservarlo.',
+    );
   }
 
   Future<void> _save() async {
-    final selectedSlots = _slots
-        .where((s) =>
-            _selectedSlotIds.contains(s.id) &&
-            !_occupiedSlotIds.contains(s.id))
-        .toList();
+    final plan = _plan;
+    if (plan == null || _isSaving) return;
+    final slots = plan.slots();
 
-    if (selectedSlots.isEmpty) {
-      setState(() => _errorMessage = 'Selecciona al menos un horario disponible.');
+    if (slots.isEmpty) {
+      setState(
+          () => _errorMessage = 'Selecciona al menos un horario disponible.');
       return;
     }
 
@@ -233,514 +226,370 @@ class _ManageAvailabilityScreenState extends State<ManageAvailabilityScreen> {
       return;
     }
 
-    setState(() { _isSaving = true; _errorMessage = null; });
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
 
     try {
-      await _repository!.saveAvailability(selectedSlots);
+      await _repository!.savePlan(plan);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(children: [
-            const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-            const SizedBox(width: 10),
-            Text('${selectedSlots.length} horarios guardados correctamente'),
-          ]),
-          backgroundColor: _success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          duration: const Duration(seconds: 3),
-        ),
+      showCalmToast(
+        context,
+        '¡Horarios guardados!',
+        message: slots.length == 1
+            ? '1 turno disponible a la semana.'
+            : '${slots.length} turnos disponibles a la semana.',
       );
     } catch (_) {
       if (!mounted) return;
-      setState(() => _errorMessage = 'No se pudieron guardar. Inténtalo de nuevo.');
+      setState(
+          () => _errorMessage = 'No se pudieron guardar. Inténtalo de nuevo.');
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
   }
 
   // ── BUILD ─────────────────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
-    final totalSelected = _selectedSlotIds.length;
-    final totalOccupied = _occupiedSlotIds.length;
-    final totalHours = totalSelected; // cada slot = 1 hora
+    final side = psychSide(context);
+    final plan = _plan;
 
     return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _bg,
-        elevation: 0,
-        leading: (widget.onBack != null || Navigator.canPop(context))
-            ? Container(
-                margin: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.06),
-                      blurRadius: 8,
-                    )
-                  ],
-                ),
-                child: IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new, size: 16, color: _textMain),
-                  onPressed: () {
-                    if (widget.onBack != null) {
-                      widget.onBack!();
-                    } else if (Navigator.canPop(context)) {
-                      Navigator.pop(context);
-                    }
-                  },
-                ),
-              )
-            : null,
-        title: const Text(
-          'Mi Disponibilidad',
-          style: TextStyle(
-            color: _textMain,
-            fontWeight: FontWeight.w900,
-            fontSize: 20,
-            letterSpacing: -0.3,
-          ),
-        ),
-        centerTitle: false,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
-        children: [
-
-          // ── HEADER CARD CON GRADIENTE ──────────────────────────────────────
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF2B5BFF), Color(0xFF5E81FF)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: _primary.withOpacity(0.35),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
+      backgroundColor: patientBackground,
+      body: SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(side, patientGap, side, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(),
+              const SizedBox(height: 18),
+              if (plan == null)
+                _loading()
+              else ...[
+                _daySelector(plan),
+                const SizedBox(height: 16),
+                _dayCard(plan),
+                const SizedBox(height: patientGap),
+                _sessionCard(plan),
+                const SizedBox(height: patientGap),
+                _copyCard(),
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: patientGap),
+                  Text(
+                    _errorMessage!,
+                    textAlign: TextAlign.center,
+                    style: patientSubtitle(size: 13)
+                        .copyWith(color: CalmColors.errorText),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                AuthPrimaryButton(
+                  label: 'Guardar horarios',
+                  loadingLabel: 'Guardando',
+                  showArrow: false,
+                  isLoading: _isSaving,
+                  onPressed: _isSaving ? null : _save,
                 ),
               ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header() {
+    const title =
+        PsychTitle(eyebrow: 'Disponibilidad', title: 'Mis horarios');
+    // Solo hay botón de volver cuando la pantalla se abrió encima de otra.
+    if (!(ModalRoute.of(context)?.canPop ?? false)) return title;
+    return Row(
+      children: [
+        const CalmBackButton(),
+        const SizedBox(width: 12),
+        const Expanded(child: title),
+      ],
+    );
+  }
+
+  Widget _loading() {
+    return Padding(
+      padding: const EdgeInsets.all(40),
+      child: Center(
+        child: _loadFailed
+            ? Column(
+                children: [
+                  Text('No se pudieron cargar tus horarios.',
+                      textAlign: TextAlign.center, style: patientSubtitle()),
+                  const SizedBox(height: 12),
+                  PatientButton(
+                    label: 'Reintentar',
+                    onPressed: () {
+                      setState(() => _loadFailed = false);
+                      _load();
+                    },
+                  ),
+                ],
+              )
+            : const CircularProgressIndicator(color: CalmColors.primary),
+      ),
+    );
+  }
+
+  /// Siete círculos: azules los días con franjas y con anillo el elegido.
+  Widget _daySelector(WeekPlan plan) {
+    return Row(
+      children: [
+        for (var i = 0; i < 7; i++)
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: i == _day,
+              label: _titles[i],
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _change(() => _day = i),
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _dayCircle(
+                      _letters[i],
+                      active: plan.ranges.containsKey(availabilityDays[i]),
+                      selected: i == _day,
+                    ),
+                  ),
+                ),
+              ),
             ),
+          ),
+      ],
+    );
+  }
+
+  Widget _dayCircle(String letter,
+      {required bool active, required bool selected}) {
+    return Container(
+      width: 46,
+      height: 46,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? const Color(0xFFA9C4F5) : Colors.transparent,
+          width: 2,
+        ),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: active ? CalmColors.primary : CalmColors.emptyBar,
+        ),
+        child: Center(
+          child: Text(
+            letter,
+            textScaler: TextScaler.noScaling,
+            style: patientTitle(size: 15, weight: FontWeight.w700)
+                .copyWith(
+                  color: active ? Colors.white : CalmColors.textFaint,
+                ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dayCard(WeekPlan plan) {
+    final active = _ranges.isNotEmpty;
+
+    return PatientCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _titles[_day],
+                    style: patientTitle(size: 19, weight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              Text('Día disponible', style: patientSubtitle(size: 13)),
+              const SizedBox(width: 8),
+              CalmSwitch(
+                label: 'Día disponible',
+                value: active,
+                onChanged: _toggleDay,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (!active)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text('Sin horarios este día.', style: patientSubtitle()),
+            ),
+          for (final (index, range) in _ranges.indexed) ...[
+            _rangeRow(index, range, plan.sessionMinutes),
+            const SizedBox(height: 8),
+          ],
+          DashedBox(
+            radius: CalmRadius.field,
+            padding: const EdgeInsets.all(12),
+            onTap: _editRange,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const CalmIcon('mas', size: 20),
+                const SizedBox(width: 6),
+                Text('Añadir franja',
+                    style: patientTitle(size: 14)
+                        .copyWith(color: CalmColors.primary)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rangeRow(int index, TimeRange range, int session) {
+    final tooShort = range.end - range.start < session;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 8, 2, 8),
+      decoration: BoxDecoration(
+        color: CalmColors.fill,
+        borderRadius: BorderRadius.circular(CalmRadius.field),
+      ),
+      child: Row(
+        children: [
+          const PatientIconBox(icon: 'reloj'),
+          const SizedBox(width: 12),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(Icons.schedule_rounded, color: Colors.white, size: 22),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Configuración semanal',
-                        style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w500)),
-                      SizedBox(height: 2),
-                      Text('Selecciona tus horarios disponibles',
-                        style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
-                    ]),
-                  ),
-                ]),
-                const SizedBox(height: 20),
-                Row(children: [
-                  _StatBubble(
-                    icon: Icons.access_time_rounded,
-                    value: '$totalHours h',
-                    label: 'Disponibles',
-                    color: Colors.white,
-                  ),
-                  const SizedBox(width: 12),
-                  _StatBubble(
-                    icon: Icons.event_busy_rounded,
-                    value: '$totalOccupied',
-                    label: 'Con cita',
-                    color: const Color(0xFFFFD580),
-                  ),
-                  const SizedBox(width: 12),
-                  _StatBubble(
-                    icon: Icons.calendar_month_rounded,
-                    value: '${_days.length}',
-                    label: 'Días',
-                    color: const Color(0xFF90EFD4),
-                  ),
-                ]),
+                Text(range.label,
+                    style: patientTitle(size: 15, weight: FontWeight.w700)),
+                if (tooShort)
+                  Text('No cabe ninguna sesión',
+                      style: patientSubtitle(size: 12)
+                          .copyWith(color: CalmColors.errorText)),
               ],
             ),
           ),
-
-          const SizedBox(height: 16),
-
-          // ── LEYENDA ────────────────────────────────────────────────────────
-          Row(children: [
-            _LegendItem(color: _selected, label: 'Disponible'),
-            const SizedBox(width: 16),
-            _LegendItem(color: _bg, label: 'Sin marcar', bordered: true),
-            const SizedBox(width: 16),
-            _LegendItem(color: _occupied.withOpacity(0.15), label: 'Con cita', iconColor: _occupied),
-          ]),
-
-          const SizedBox(height: 8),
-
-          // ── ERROR ──────────────────────────────────────────────────────────
-          if (_errorMessage != null) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF0F0),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.red.shade200),
-              ),
-              child: Row(children: [
-                Icon(Icons.warning_amber_rounded, color: Colors.red.shade400, size: 20),
-                const SizedBox(width: 10),
-                Expanded(child: Text(_errorMessage!,
-                  style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.w600, fontSize: 13))),
-              ]),
-            ),
-            const SizedBox(height: 8),
-          ],
-
-          // ── DÍA POR DÍA ───────────────────────────────────────────────────
-          for (final day in _days) ...[
-            const SizedBox(height: 16),
-            _DaySection(
-              day: day,
-              dayLabel: _dayLabels[day] ?? day,
-              slots: _slots.where((s) => s.day == day).toList(),
-              selectedSlotIds: _selectedSlotIds,
-              occupiedSlotIds: _occupiedSlotIds,
-              onSlotTap: _toggleSlot,
-              onToggleAll: () => _toggleDay(day),
-              primaryColor: _primary,
-              occupiedColor: _occupied,
-              textMain: _textMain,
-              textSub: _textSub,
-            ),
-          ],
+          IconButton(
+            tooltip: 'Editar franja',
+            icon: const CalmIcon('editar', size: 20),
+            onPressed: () => _editRange(index),
+          ),
+          IconButton(
+            tooltip: 'Eliminar franja',
+            icon: const CalmIcon('papelera', size: 20, color: CalmColors.coral),
+            onPressed: () => _removeRange(index),
+          ),
         ],
       ),
+    );
+  }
 
-      // ── BOTÓN GUARDAR ────────────────────────────────────────────────────
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-        decoration: BoxDecoration(
-          color: _bg,
-          boxShadow: [
-            BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 16, offset: const Offset(0, -4)),
-          ],
-        ),
-        child: GestureDetector(
-          onTap: _isSaving ? null : _save,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            height: 56,
-            decoration: BoxDecoration(
-              gradient: _isSaving
-                  ? null
-                  : const LinearGradient(
-                      colors: [Color(0xFF2B5BFF), Color(0xFF5E81FF)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-              color: _isSaving ? Colors.grey.shade300 : null,
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: _isSaving
-                  ? []
-                  : [BoxShadow(color: _primary.withOpacity(0.35), blurRadius: 16, offset: const Offset(0, 6))],
-            ),
-            child: Center(
-              child: _isSaving
-                  ? const SizedBox(
-                      width: 22, height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.cloud_upload_rounded, color: Colors.white, size: 20),
-                      const SizedBox(width: 10),
-                      Text(
-                        _selectedSlotIds.isEmpty
-                            ? 'Selecciona horarios primero'
-                            : 'Guardar ${_selectedSlotIds.length} horario${_selectedSlotIds.length != 1 ? 's' : ''}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ]),
+  Widget _sessionCard(WeekPlan plan) {
+    Widget step(String tooltip, IconData icon, int? value) => IconButton(
+          tooltip: tooltip,
+          style: IconButton.styleFrom(
+            backgroundColor: CalmColors.fill2,
+            foregroundColor: CalmColors.primary,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(CalmRadius.iconBox),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
+          icon: Icon(icon, size: 20),
+          onPressed: value == null
+              ? null
+              : () => _change(() => plan.breakMinutes = value),
+        );
+    final pause = plan.breakMinutes;
 
-// ── STAT BUBBLE ──────────────────────────────────────────────────────────────
-
-class _StatBubble extends StatelessWidget {
-  final IconData icon;
-  final String value, label;
-  final Color color;
-  const _StatBubble({required this.icon, required this.value, required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.15),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withOpacity(0.2)),
-        ),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(height: 4),
-          Text(value, style: TextStyle(color: color, fontSize: 20, fontWeight: FontWeight.w900)),
-          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w500)),
-        ]),
-      ),
-    );
-  }
-}
-
-// ── LEYENDA ───────────────────────────────────────────────────────────────────
-
-class _LegendItem extends StatelessWidget {
-  final Color color;
-  final String label;
-  final bool bordered;
-  final Color? iconColor;
-  const _LegendItem({required this.color, required this.label, this.bordered = false, this.iconColor});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        width: 12, height: 12,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(4),
-          border: bordered ? Border.all(color: const Color(0xFFCBD5E1)) : null,
-        ),
-        child: iconColor != null
-            ? Icon(Icons.lock_rounded, color: iconColor, size: 8)
-            : null,
-      ),
-      const SizedBox(width: 5),
-      Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF8A94A6), fontWeight: FontWeight.w500)),
-    ]);
-  }
-}
-
-// ── DÍA SECTION ──────────────────────────────────────────────────────────────
-
-class _DaySection extends StatelessWidget {
-  final String day, dayLabel;
-  final List<ScheduleSlot> slots;
-  final Set<String> selectedSlotIds, occupiedSlotIds;
-  final ValueChanged<ScheduleSlot> onSlotTap;
-  final VoidCallback onToggleAll;
-  final Color primaryColor, occupiedColor, textMain, textSub;
-
-  const _DaySection({
-    required this.day, required this.dayLabel,
-    required this.slots, required this.selectedSlotIds,
-    required this.occupiedSlotIds, required this.onSlotTap,
-    required this.onToggleAll, required this.primaryColor,
-    required this.occupiedColor, required this.textMain, required this.textSub,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final freeSlots = slots.where((s) => !occupiedSlotIds.contains(s.id)).toList();
-    final selectedInDay = freeSlots.where((s) => selectedSlotIds.contains(s.id)).length;
-    final allSelected = freeSlots.isNotEmpty && selectedInDay == freeSlots.length;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 12, offset: const Offset(0, 4)),
+    return PatientCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Duración de la sesión', style: patientTitle(size: 16)),
+          const SizedBox(height: 10),
+          CalmSegmented(
+            options: [for (final m in sessionOptions) '$m min'],
+            selected: sessionOptions.indexOf(plan.sessionMinutes),
+            onChanged: (i) =>
+                _change(() => plan.sessionMinutes = sessionOptions[i]),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Descanso entre sesiones',
+                    style: patientTitle(size: 14)),
+              ),
+              // No hay un icono propio de restar.
+              step('Menos descanso', Icons.remove_rounded,
+                  pause <= 0 ? null : (pause - 5).clamp(0, 60)),
+              SizedBox(
+                width: 62,
+                child: Text('$pause min',
+                    textAlign: TextAlign.center, style: patientSubtitle()),
+              ),
+              step('Más descanso', Icons.add_rounded,
+                  pause >= 60 ? null : (pause + 5).clamp(0, 60)),
+            ],
+          ),
         ],
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // ── Cabecera del día ──────────────────────────────────────────────────
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 12, 0),
-          child: Row(children: [
-            Container(
-              width: 40, height: 40,
-              decoration: BoxDecoration(
-                gradient: selectedInDay > 0
-                    ? LinearGradient(colors: [primaryColor, primaryColor.withOpacity(0.7)])
-                    : null,
-                color: selectedInDay == 0 ? const Color(0xFFF1F5F9) : null,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Center(
-                child: Text(
-                  dayLabel,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 12,
-                    color: selectedInDay > 0 ? Colors.white : const Color(0xFF8A94A6),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(day,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textMain)),
-                Text(
-                  selectedInDay == 0
-                      ? 'Ningún horario seleccionado'
-                      : '$selectedInDay de ${freeSlots.length} horas marcadas',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: selectedInDay > 0 ? primaryColor : textSub,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ]),
-            ),
-            // Botón seleccionar/deseleccionar todo el día
-            GestureDetector(
-              onTap: freeSlots.isEmpty ? null : onToggleAll,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: allSelected
-                      ? primaryColor.withOpacity(0.1)
-                      : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  allSelected ? 'Quitar todo' : 'Todo el día',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: allSelected ? primaryColor : textSub,
-                  ),
-                ),
-              ),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 12),
-
-        // ── Chips de tiempo ─────────────────────────────────────────────────
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: slots.map((slot) {
-              final isSelected = selectedSlotIds.contains(slot.id);
-              final isOccupied = occupiedSlotIds.contains(slot.id);
-              return _TimeChip(
-                slot: slot,
-                isSelected: isSelected,
-                isOccupied: isOccupied,
-                onTap: isOccupied ? null : () => onSlotTap(slot),
-                primaryColor: primaryColor,
-                occupiedColor: occupiedColor,
-                textMain: textMain,
-                textSub: textSub,
-              );
-            }).toList(),
-          ),
-        ),
-      ]),
     );
   }
-}
 
-// ── TIME CHIP ─────────────────────────────────────────────────────────────────
-
-class _TimeChip extends StatelessWidget {
-  final ScheduleSlot slot;
-  final bool isSelected, isOccupied;
-  final VoidCallback? onTap;
-  final Color primaryColor, occupiedColor, textMain, textSub;
-
-  const _TimeChip({
-    required this.slot, required this.isSelected, required this.isOccupied,
-    required this.onTap, required this.primaryColor, required this.occupiedColor,
-    required this.textMain, required this.textSub,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final Color bg = isOccupied
-        ? occupiedColor.withOpacity(0.10)
-        : isSelected
-            ? primaryColor
-            : Colors.white;
-
-    final Color textColor = isOccupied
-        ? occupiedColor
-        : isSelected
-            ? Colors.white
-            : textMain;
-
-    final Color border = isOccupied
-        ? occupiedColor.withOpacity(0.3)
-        : isSelected
-            ? primaryColor
-            : const Color(0xFFE2E8F0);
-
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: border, width: isSelected ? 1.5 : 1),
-          boxShadow: isSelected
-              ? [BoxShadow(color: primaryColor.withOpacity(0.25), blurRadius: 8, offset: const Offset(0, 3))]
-              : [],
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          // Ícono de estado
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: isOccupied
-                ? Icon(Icons.lock_rounded, color: occupiedColor, size: 14, key: const ValueKey('lock'))
-                : isSelected
-                    ? Icon(Icons.check_rounded, color: Colors.white, size: 14, key: const ValueKey('check'))
-                    : Icon(Icons.add_rounded, color: textSub, size: 14, key: const ValueKey('add')),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            slot.label,
-            style: TextStyle(
-              color: textColor,
-              fontWeight: FontWeight.w700,
-              fontSize: 12.5,
+  Widget _copyCard() {
+    return PatientCard(
+      padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: _copy,
+          borderRadius: BorderRadius.circular(patientRadius),
+          child: Padding(
+            padding: const EdgeInsets.all(patientPadding),
+            child: Row(
+              children: [
+                // No hay un icono propio de copiar.
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: CalmColors.tint,
+                    borderRadius: BorderRadius.circular(CalmRadius.iconBox),
+                  ),
+                  child: const Icon(Icons.copy_rounded,
+                      size: 20, color: CalmColors.primary),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text('Copiar este horario a otros días',
+                      style: patientTitle(size: 14)),
+                ),
+                const Icon(Icons.chevron_right_rounded,
+                    color: CalmColors.textFaint),
+              ],
             ),
           ),
-        ]),
+        ),
       ),
     );
   }

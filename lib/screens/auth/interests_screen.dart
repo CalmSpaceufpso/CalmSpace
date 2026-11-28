@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'widgets/account_form.dart' show showAuthError;
 import 'widgets/auth_widgets.dart';
 import '../../theme/calm_theme.dart';
 
@@ -119,19 +120,12 @@ class _InterestsScreenState extends State<InterestsScreen> {
 
   void _fail(String? message) {
     setState(() => _busy = null);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _createdUser != null
-              ? 'Tu cuenta se creó, pero no se guardaron tus datos. '
-                  'Intenta de nuevo.'
-              : message ?? 'Ocurrió un error inesperado.',
-          style: GoogleFonts.inter(fontWeight: FontWeight.w500),
-        ),
-        backgroundColor: Colors.redAccent,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
+    showAuthError(
+      context,
+      _createdUser != null
+          ? 'Tu cuenta se creó, pero no se guardaron tus datos. '
+              'Intenta de nuevo.'
+          : message ?? 'Ocurrió un error inesperado.',
     );
   }
 
@@ -187,7 +181,7 @@ class _InterestsScreenState extends State<InterestsScreen> {
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(
                   fontSize: 12.75,
-                  color: const Color(0xFF7C8AA0),
+                  color: CalmColors.textFaint,
                   height: 1.21),
             ),
             const SizedBox(height: 31),
@@ -205,8 +199,8 @@ class _InterestsScreenState extends State<InterestsScreen> {
               child: TextButton(
                 onPressed: busy ? null : () => _createAccount(_Action.skip),
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF8A97AB),
-                  disabledForegroundColor: const Color(0xFF8A97AB),
+                  foregroundColor: CalmColors.textFaint,
+                  disabledForegroundColor: CalmColors.textFaint,
                   minimumSize: const Size(160, 40),
                 ),
                 child: _busy == _Action.skip

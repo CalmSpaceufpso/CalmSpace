@@ -1,4 +1,6 @@
 // Inicio del paciente (diseño tomado de una captura de 393 px de ancho).
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -6,6 +8,8 @@ import '../auth/widgets/auth_widgets.dart';
 import '../mood/mood_history_screen.dart';
 import 'patient_appointments.dart';
 import 'patient_card.dart';
+import '../../widgets/profile_avatar.dart';
+import '../../theme/calm_motion.dart';
 import 'patient_daily_support.dart';
 import 'patient_progress.dart';
 import 'patient_psychologists.dart';
@@ -68,8 +72,8 @@ class PatientHomeTab extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 560),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Header(name: firstName.isEmpty ? 'Usuario' : firstName),
+                children: Reveal.all([
+                  _LiveHeader(fallback: firstName),
                   const SizedBox(height: patientGap),
                   _MoodCard(tab: this),
                   const SizedBox(height: patientGap),
@@ -81,7 +85,7 @@ class PatientHomeTab extends StatelessWidget {
                   const DailySupportCard(),
                   const SizedBox(height: patientGap),
                   AvailablePsychologists(onViewAll: onViewAllPsychologists),
-                ],
+                ]),
               ),
             ),
           ),
@@ -91,10 +95,50 @@ class PatientHomeTab extends StatelessWidget {
   }
 }
 
+/// Cabecera con el nombre y la foto actuales del usuario.
+class _LiveHeader extends StatefulWidget {
+  const _LiveHeader({required this.fallback});
+
+  /// Nombre mientras llegan los datos.
+  final String fallback;
+
+  @override
+  State<_LiveHeader> createState() => _LiveHeaderState();
+}
+
+class _LiveHeaderState extends State<_LiveHeader> {
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>>? _user = _watch();
+
+  Stream<DocumentSnapshot<Map<String, dynamic>>>? _watch() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return null;
+    return FirebaseFirestore.instance.collection('users').doc(uid).snapshots();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _user,
+      builder: (context, snapshot) {
+        final data = snapshot.data?.data();
+        final saved = '${data?['name'] ?? data?['fullName'] ?? ''}'.trim();
+        final name = saved.isEmpty
+            ? widget.fallback
+            : saved.split(RegExp(r'\s+')).first;
+        return _Header(
+          name: name.isEmpty ? 'Usuario' : name,
+          photoUrl: data?['photoUrl'] as String?,
+        );
+      },
+    );
+  }
+}
+
 class _Header extends StatelessWidget {
-  const _Header({required this.name});
+  const _Header({required this.name, this.photoUrl});
 
   final String name;
+  final String? photoUrl;
 
   static const _weekdays = [
     'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo', //
@@ -119,7 +163,7 @@ class _Header extends StatelessWidget {
               Text(
                 date.toUpperCase(),
                 style: GoogleFonts.inter(
-                  fontSize: 11.8,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: patientMuted,
                 ),
@@ -129,11 +173,9 @@ class _Header extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Hola, $name',
-                  style: GoogleFonts.inter(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w800,
+                  style: calmHeadingFont(
+                    size: 32,
                     color: authDark,
-                    letterSpacing: -0.6,
                     height: 1.2,
                   ),
                 ),
@@ -156,7 +198,7 @@ class _Header extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        InitialAvatar(name: name, size: 44),
+        ProfileAvatar(name: name, photoUrl: photoUrl, size: 44),
       ],
     );
   }
@@ -208,7 +250,7 @@ class _MoodCard extends StatelessWidget {
                     Text(
                       'ESTADO DE ÁNIMO',
                       style: GoogleFonts.inter(
-                        fontSize: 11.3,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: patientMuted,
                       ),
@@ -236,7 +278,7 @@ class _MoodCard extends StatelessWidget {
                 label: Text(
                   'Historial',
                   style: GoogleFonts.inter(
-                      fontSize: 12.5, fontWeight: FontWeight.w700),
+                      fontSize: 13, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -413,7 +455,7 @@ class _MoodTile extends StatelessWidget {
                             mood.label,
                             textScaler: TextScaler.noScaling,
                             style: GoogleFonts.inter(
-                              fontSize: 11.8,
+                              fontSize: 12,
                               fontWeight: selected
                                   ? FontWeight.w700
                                   : FontWeight.w500,

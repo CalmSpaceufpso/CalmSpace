@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/appointment_model.dart';
-import '../screens/availability/manage_availability_screen.dart' show ScheduleSlot;
+import '../screens/availability/availability_plan.dart';
 
 class AppointmentRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -27,15 +27,39 @@ class AppointmentRepository {
     )).toList();
   }
 
-  Future<Set<String>> getOccupiedSlots(String psychologistId, String date) async {
+  /// Turnos de [date] que ya tienen cita: los de su mismo ID y los de
+  /// [slots] que se cruzan en horario (al cambiar la duración cambian los IDs).
+  Future<Set<String>> getOccupiedSlots(
+    String psychologistId,
+    String date, [
+    List<ScheduleSlot> slots = const [],
+  ]) async {
     final query = await _firestore
         .collection('appointments')
         .where('psychologistId', isEqualTo: psychologistId)
         .where('date', isEqualTo: date)
         .where('status', whereIn: ['scheduled', 'confirmed'])
         .get();
-        
-    return query.docs.map((doc) => doc.data()['slotId'] as String).toSet();
+
+    final occupied = <String>{};
+    for (final doc in query.docs) {
+      final data = doc.data();
+      final slotId = data['slotId'];
+      if (slotId is String) occupied.add(slotId);
+      final start = minutesOf(data['startTime']);
+      final end = minutesOf(data['endTime']);
+      if (start == null || end == null) continue;
+      final booked = TimeRange(start, end);
+      for (final slot in slots) {
+        final from = minutesOf(slot.startTime), to = minutesOf(slot.endTime);
+        if (from != null &&
+            to != null &&
+            booked.overlaps(TimeRange(from, to))) {
+          occupied.add(slot.id);
+        }
+      }
+    }
+    return occupied;
   }
 
   Future<void> createAppointment(AppointmentModel appointment) async {

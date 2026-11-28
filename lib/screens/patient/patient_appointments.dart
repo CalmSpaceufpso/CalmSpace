@@ -10,6 +10,8 @@ import '../auth/widgets/auth_widgets.dart';
 import 'patient_card.dart';
 import '../../widgets/calm_icon.dart';
 import '../../theme/calm_theme.dart';
+import '../../widgets/calm_ui.dart';
+import '../../widgets/profile_avatar.dart';
 
 /// Muestra la próxima cita; deslizando se ven hasta dos más.
 class NextAppointmentCard extends StatefulWidget {
@@ -59,9 +61,7 @@ class _NextAppointmentCardState extends State<NextAppointmentCard> {
           return const _CompactCard(text: 'No pudimos cargar tus citas');
         }
         if (!snapshot.hasData) {
-          return const PatientCard(
-            child: Center(child: CircularProgressIndicator(color: authBlue)),
-          );
+          return const CalmSkeletonList(rows: 1);
         }
 
         final list = _upcoming(snapshot.data!.docs);
@@ -179,16 +179,16 @@ class _Appointment extends StatefulWidget {
 class _AppointmentState extends State<_Appointment> {
   static const _days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
-  /// La especialidad está en el documento del psicólogo.
-  late final Future<String?> _specialty = _loadSpecialty();
+  /// La especialidad y la foto están en el documento del psicólogo.
+  late final Future<Map<String, dynamic>?> _psychologist = _loadPsychologist();
 
-  Future<String?> _loadSpecialty() async {
+  Future<Map<String, dynamic>?> _loadPsychologist() async {
     final id = widget.data['psychologistId'] as String?;
     if (id == null || id.isEmpty) return null;
     try {
       final doc =
           await FirebaseFirestore.instance.collection('users').doc(id).get();
-      return doc.data()?['specialty'] as String?;
+      return doc.data();
     } catch (_) {
       return null;
     }
@@ -231,7 +231,14 @@ class _AppointmentState extends State<_Appointment> {
         const SizedBox(height: 10),
         Row(
           children: [
-            InitialAvatar(name: name, size: 54),
+            FutureBuilder<Map<String, dynamic>?>(
+              future: _psychologist,
+              builder: (context, snapshot) => ProfileAvatar(
+                name: name,
+                photoUrl: snapshot.data?['photoUrl'] as String?,
+                size: 54,
+              ),
+            ),
             const SizedBox(width: 11),
             Expanded(
               child: Column(
@@ -241,10 +248,10 @@ class _AppointmentState extends State<_Appointment> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: patientTitle(size: 17)),
-                  FutureBuilder<String?>(
-                    future: _specialty,
+                  FutureBuilder<Map<String, dynamic>?>(
+                    future: _psychologist,
                     builder: (context, snapshot) => Text(
-                      snapshot.data ?? 'Psicólogo',
+                      snapshot.data?['specialty'] as String? ?? 'Psicólogo',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: patientSubtitle(),

@@ -1,195 +1,389 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import '../../theme/calm_theme.dart';
+import '../../utils/open_meeting.dart';
+import '../../utils/spanish_dates.dart';
+import '../../widgets/calm_icon.dart';
+import '../../widgets/profile_avatar.dart';
+import '../auth/widgets/auth_widgets.dart';
+import '../patient/patient_card.dart';
+import '../../widgets/calm_ui.dart';
 
 class AppointmentDetailScreen extends StatelessWidget {
   final Map<String, dynamic> appointmentData;
   final bool isPast;
 
   const AppointmentDetailScreen({
-    super.key, 
+    super.key,
     required this.appointmentData,
     required this.isPast,
+    this.viewerIsPsychologist = false,
   });
 
-  static const Color _primary = Color(0xFF2B5BFF);
-  static const Color _bg = Color(0xFFF4F6FB);
-  static const Color _textMain = Color(0xFF0D1B3E);
-  static const Color _textSub = Color(0xFF8A94A6);
+  /// El psicólogo ve los datos del paciente.
+  final bool viewerIsPsychologist;
+
+  bool get _isCancelled => const ['cancelled', 'canceled', 'cancelada']
+      .contains('${appointmentData['status']}'.trim().toLowerCase());
+
+  /// "Sábado 29 de noviembre de 2026".
+  String get _date {
+    final start = appointmentTime(appointmentData);
+    if (start == null) return '${appointmentData['date'] ?? ''}';
+    return '${longWeekdays[start.weekday - 1]} ${start.day} de '
+        '${monthNames[start.month - 1].toLowerCase()} de ${start.year}';
+  }
+
+  /// "10:00 – 10:50 a. m.".
+  String get _hours {
+    final start = appointmentTime(appointmentData);
+    final end = appointmentTime(appointmentData, 'endTime');
+    if (start == null) {
+      return '${appointmentData['startTime'] ?? ''} - '
+          '${appointmentData['endTime'] ?? ''}';
+    }
+    return end == null ? time12(start) : timeRange12(start, end);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final psychName = appointmentData['psychologistName'] ?? 'Psicólogo';
-    final date = appointmentData['date'] ?? '';
-    final time = appointmentData['startTime'] ?? '';
-    final endTime = appointmentData['endTime'] ?? '';
-    final meetingUrl = appointmentData['meetingUrl'] as String?;
+    final width = MediaQuery.sizeOf(context).width;
+    final side = width > 594 ? (width - 560) / 2 : patientMargin;
 
     return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        title: const Text('Detalles de la Cita', style: TextStyle(color: _textMain, fontWeight: FontWeight.bold)),
-        backgroundColor: _bg,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: _textMain),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      backgroundColor: patientBackground,
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(side, patientGap, side, 24),
           children: [
-            // Header card
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4)),
-                ],
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 30,
-                    backgroundColor: _primary.withOpacity(0.1),
-                    child: const Icon(Icons.person_rounded, color: _primary, size: 30),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          psychName,
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _textMain),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          isPast ? 'Cita finalizada' : 'Cita confirmada',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: isPast ? _textSub : const Color(0xFF22C55E),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            const _Header(),
+            const SizedBox(height: 18),
+            _PersonCard(
+              data: appointmentData,
+              isPast: isPast,
+              isCancelled: _isCancelled,
+              showPatient: viewerIsPsychologist,
             ),
-            
-            const SizedBox(height: 24),
-            const Text('Información de la sesión', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _textMain)),
-            const SizedBox(height: 16),
-            
-            // Info grid
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
+            const SizedBox(height: patientGap),
+            PatientCard(
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _infoRow(Icons.calendar_month_rounded, 'Fecha', date),
-                  const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1)),
-                  _infoRow(Icons.access_time_rounded, 'Horario', '$time - $endTime'),
-                  const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1)),
-                  _infoRow(Icons.videocam_rounded, 'Modalidad', 'Videollamada online'),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-            const Text('Instrucciones', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _textMain)),
-            const SizedBox(height: 16),
-            
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.orange.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.orange.withOpacity(0.2)),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.info_outline_rounded, color: Colors.orange),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      isPast 
-                        ? 'Esta sesión ya concluyó. Puedes reservar una nueva sesión desde el catálogo.'
-                        : 'Por favor, conéctate 5 minutos antes de la hora acordada. Asegúrate de estar en un lugar tranquilo y con buena conexión a internet.',
-                      style: const TextStyle(color: Colors.orange, height: 1.5, fontSize: 14),
-                    ),
+                  Text('Información de la sesión',
+                      style: patientTitle(size: 16)),
+                  const SizedBox(height: 12),
+                  _InfoRow(icon: 'agenda', label: 'Fecha', value: _date),
+                  const _Line(),
+                  _InfoRow(icon: 'reloj', label: 'Horario', value: _hours),
+                  const _Line(),
+                  const _InfoRow(
+                    icon: 'video',
+                    label: 'Modalidad',
+                    value: 'Videollamada online',
                   ),
                 ],
               ),
             ),
-
-            const SizedBox(height: 40),
-            
-            if (!isPast)
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton.icon(
-                  onPressed: () async {
-                    if (meetingUrl != null && meetingUrl.isNotEmpty) {
-                      final uri = Uri.parse(meetingUrl);
-                      if (await canLaunchUrl(uri)) {
-                        await launchUrl(uri, mode: LaunchMode.externalApplication);
-                      } else {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('No se pudo abrir el enlace.')),
-                          );
-                        }
-                      }
-                    } else {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('El psicólogo aún no ha asignado un link.')),
-                        );
-                      }
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _primary,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  icon: const Icon(Icons.videocam_rounded, color: Colors.white),
-                  label: const Text('Unirse a la sesión', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
-                ),
-              ),
+            const SizedBox(height: patientGap),
+            _Instructions(
+              isPast: isPast,
+              isCancelled: _isCancelled,
+              forPsychologist: viewerIsPsychologist,
+              cancelReason: '${appointmentData['cancelReason'] ?? ''}'.trim(),
+            ),
           ],
         ),
+      ),
+      // El botón queda siempre a la vista, bajo el contenido.
+      bottomNavigationBar: isPast
+          ? null
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(side, 8, side, 14),
+                child: AuthPrimaryButton(
+                  label: 'Unirse a la sesión',
+                  showArrow: false,
+                  onPressed: () => openMeeting(
+                    context,
+                    appointmentData['meetingUrl'] as String?,
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const CalmBackButton(),
+        Expanded(
+          child: Text(
+            'Detalles de la cita',
+            textAlign: TextAlign.center,
+            style: patientTitle(size: 17),
+          ),
+        ),
+        // Equilibra el botón para que el título quede centrado.
+        const SizedBox(width: 48),
+      ],
+    );
+  }
+}
+
+/// Tarjeta azul con el estado y los datos de la otra persona.
+class _PersonCard extends StatefulWidget {
+  const _PersonCard({
+    required this.data,
+    required this.isPast,
+    required this.isCancelled,
+    required this.showPatient,
+  });
+
+  final Map<String, dynamic> data;
+  final bool isPast;
+  final bool isCancelled;
+  final bool showPatient;
+
+  @override
+  State<_PersonCard> createState() => _PersonCardState();
+}
+
+class _PersonCardState extends State<_PersonCard> {
+  /// Foto y especialidad están en el documento de la persona.
+  late final Future<Map<String, dynamic>?> _profile = _load();
+
+  Future<Map<String, dynamic>?> _load() async {
+    final id = widget.data[widget.showPatient ? 'patientId' : 'psychologistId']
+        as String?;
+    if (id == null || id.isEmpty) return null;
+    try {
+      final doc =
+          await FirebaseFirestore.instance.collection('users').doc(id).get();
+      return doc.data();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = widget.showPatient
+        ? widget.data['patientName'] as String? ?? 'Paciente'
+        : widget.data['psychologistName'] as String? ?? 'Psicólogo';
+    const soft = CalmColors.onHeroSoft;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(CalmRadius.card),
+        gradient: calmCardGradient,
+        boxShadow: CalmShadows.button,
+      ),
+      child: FutureBuilder<Map<String, dynamic>?>(
+        future: _profile,
+        builder: (context, snapshot) {
+          final specialty = widget.showPatient
+              ? 'Paciente'
+              : snapshot.data?['specialty'] as String? ?? '';
+          return Column(
+            children: [
+              ProfileAvatar(
+                name: name,
+                photoUrl: snapshot.data?['photoUrl'] as String?,
+                size: 88,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                name,
+                textAlign: TextAlign.center,
+                style: patientTitle(size: 19, weight: FontWeight.w700)
+                    .copyWith(
+                      color: Colors.white,
+                    ),
+              ),
+              if (specialty.isNotEmpty)
+                Text(
+                  specialty,
+                  textAlign: TextAlign.center,
+                  style: patientSubtitle(size: 13).copyWith(color: soft),
+                ),
+              const SizedBox(height: 12),
+              _StatusPill(
+                isPast: widget.isPast,
+                isCancelled: widget.isCancelled,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
+}
 
-  Widget _infoRow(IconData icon, String label, String value) {
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.isPast, required this.isCancelled});
+
+  final bool isPast;
+  final bool isCancelled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: isCancelled
+                  ? CalmColors.coral
+                  : isPast
+                      ? CalmColors.textFaint
+                      : CalmColors.aqua,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            isCancelled
+                ? 'Cita cancelada'
+                : isPast
+                    ? 'Cita finalizada'
+                    : 'Cita confirmada',
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: isCancelled
+                  ? CalmColors.errorText
+                  : isPast
+                      ? CalmColors.textSecondary
+                      : CalmColors.successText,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final String icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.circular(10)),
-          child: Icon(icon, color: _primary, size: 20),
-        ),
-        const SizedBox(width: 16),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: const TextStyle(color: _textSub, fontSize: 13)),
-            const SizedBox(height: 2),
-            Text(value, style: const TextStyle(color: _textMain, fontSize: 15, fontWeight: FontWeight.bold)),
-          ],
+        PatientIconBox(icon: icon),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  style: patientSubtitle(size: 13)
+                      .copyWith(color: CalmColors.textFaint)),
+              Text(value, style: patientTitle(size: 15)),
+            ],
+          ),
         ),
       ],
+    );
+  }
+}
+
+class _Line extends StatelessWidget {
+  const _Line();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 10),
+        child: Divider(height: 1, color: CalmColors.border),
+      );
+}
+
+class _Instructions extends StatelessWidget {
+  const _Instructions({
+    required this.isPast,
+    required this.isCancelled,
+    required this.forPsychologist,
+    required this.cancelReason,
+  });
+
+  final String cancelReason;
+
+  final bool isPast;
+  final bool isCancelled;
+  final bool forPsychologist;
+
+  String get _text {
+    if (isCancelled) {
+      return cancelReason.isEmpty
+          ? 'Esta sesión fue cancelada.'
+          : 'Esta sesión fue cancelada. Motivo: $cancelReason';
+    }
+    if (!isPast) {
+      return 'Por favor, conéctate 5 minutos antes de la hora acordada. '
+          'Asegúrate de estar en un lugar tranquilo y con buena conexión a '
+          'internet.';
+    }
+    return forPsychologist
+        ? 'Esta sesión ya concluyó.'
+        : 'Esta sesión ya concluyó. Puedes reservar una nueva sesión desde '
+            'el catálogo.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(patientPadding),
+      decoration: BoxDecoration(
+        color: CalmColors.tint,
+        borderRadius: BorderRadius.circular(CalmRadius.card),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const CalmIcon('ayuda', size: 24),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Instrucciones', style: patientTitle(size: 15)),
+                const SizedBox(height: 4),
+                Text(
+                  _text,
+                  style: patientSubtitle(size: 13),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

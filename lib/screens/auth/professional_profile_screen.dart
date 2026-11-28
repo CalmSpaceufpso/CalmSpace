@@ -20,18 +20,6 @@ const Color _fieldBg = CalmColors.fill;
 const Color _softBlue = CalmColors.tint;
 const int _descriptionLimit = 280;
 
-/// Áreas de atención, en el orden en que se muestran y se guardan.
-const List<String> _areaOptions = [
-  'Ansiedad',
-  'Depresión',
-  'Estrés',
-  'Autoestima',
-  'Duelo',
-  'Sueño',
-  'Relaciones',
-  'Bienestar general',
-];
-
 /// Datos del paso 2. Pertenecen al paso 1 para conservarse al volver.
 class ProfessionalProfileData {
   final license = TextEditingController();
@@ -130,7 +118,7 @@ class _ProfessionalProfileScreenState extends State<ProfessionalProfileScreen> {
         'license': _data.license.text.trim(),
         'description': _data.description.text.trim(),
         'areas': [
-          for (final area in _areaOptions)
+          for (final area in psychologyAreas)
             if (_data.areas.contains(area)) area,
         ],
         if (_data.photoUrl != null) 'photoUrl': _data.photoUrl,
@@ -396,7 +384,7 @@ class _ProfessionalProfileScreenState extends State<ProfessionalProfileScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 10.6),
         child: Row(
           children: [
-            for (final (index, area) in _areaOptions.indexed) ...[
+            for (final (index, area) in psychologyAreas.indexed) ...[
               if (index > 0) const SizedBox(width: 8),
               CalmFilterChip(
                 label: area,

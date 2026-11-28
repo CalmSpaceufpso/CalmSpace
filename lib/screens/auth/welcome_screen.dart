@@ -4,6 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../theme/calm_motion.dart';
+import '../../widgets/calm_logo.dart';
+import '../../widgets/calm_underline.dart';
+import '../../theme/calm_theme.dart';
+import 'widgets/auth_widgets.dart' show authSide;
 
 /// Primera pantalla sin sesión (Figma CALMSPACE #6:2210).
 class WelcomeScreen extends StatelessWidget {
@@ -23,11 +28,8 @@ class WelcomeScreen extends StatelessWidget {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: Colors.white,
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: Stack(
+        backgroundColor: _bottom,
+        body: Stack(
               fit: StackFit.expand,
               children: [
                 const _Background(),
@@ -36,14 +38,17 @@ class WelcomeScreen extends StatelessWidget {
                     physics: const ClampingScrollPhysics(),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                      child: IntrinsicHeight(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: authSide(constraints.maxWidth)),
+                        child: IntrinsicHeight(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             SizedBox(height: math.max(69.3, safe.top + 16)),
-                            const _Logo(),
+                            const _Entrance(order: 0, child: _Logo()),
                             const SizedBox(height: 57),
-                            const _Headline(),
+                            const _Entrance(order: 1, child: _Headline()),
                             // Espacio flexible: 116 px en el diseño de 852 px.
                             const SizedBox(height: 24),
                             const Spacer(flex: 92),
@@ -51,38 +56,43 @@ class WelcomeScreen extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(horizontal: 18.7),
                               child: Column(
                                 children: [
-                                  _RoleCard(
+                                  _Entrance(
+                                    order: 2,
+                                    child: Pressable(child: _RoleCard(
                                     title: 'Soy paciente',
                                     subtitle: 'Encuentra apoyo y agenda citas',
                                     icon: '$_assets/icono_paciente.svg',
                                     arrow: '$_assets/flecha_paciente.svg',
                                     onTap: () => _register(context, 'Paciente'),
+                                  )),
                                   ),
                                   const SizedBox(height: 13.6),
-                                  _RoleCard(
+                                  _Entrance(
+                                    order: 3,
+                                    child: Pressable(child: _RoleCard(
                                     title: 'Soy psicólogo',
                                     subtitle: 'Atiende y acompaña a tus pacientes',
                                     icon: '$_assets/icono_psicologo.svg',
                                     arrow: '$_assets/flecha_psicologo.svg',
                                     onTap: () => _register(context, 'Psicólogo'),
+                                  )),
                                   ),
                                 ],
                               ),
                             ),
                             const SizedBox(height: 35),
-                            const _LoginLink(),
+                            const _Entrance(order: 4, child: _LoginLink()),
                             SizedBox(height: 24 + safe.bottom),
                             const Spacer(flex: 52),
                           ],
                         ),
+                      ),
                       ),
                     ),
                   ),
                 ),
               ],
             ),
-          ),
-        ),
       ),
     );
   }
@@ -118,9 +128,11 @@ class _Background extends StatelessWidget {
                   top: 0,
                   width: 551.66 * scale,
                   height: 852 * scale,
-                  child: SvgPicture.asset(
-                    '${WelcomeScreen._assets}/fondo.svg',
-                    fit: BoxFit.fill,
+                  child: _Drift(
+                    child: SvgPicture.asset(
+                      '${WelcomeScreen._assets}/fondo.svg',
+                      fit: BoxFit.fill,
+                    ),
                   ),
                 ),
               ],
@@ -128,6 +140,64 @@ class _Background extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Entrada pausada de la primera pantalla: cada bloque sigue al anterior.
+class _Entrance extends StatelessWidget {
+  const _Entrance({required this.order, required this.child});
+
+  final int order;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Reveal(
+        order: order,
+        step: const Duration(milliseconds: 120),
+        duration: const Duration(milliseconds: 700),
+        distance: 28,
+        child: child,
+      );
+}
+
+/// El fondo respira muy despacio, para dar profundidad.
+class _Drift extends StatefulWidget {
+  const _Drift({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Drift> createState() => _DriftState();
+}
+
+class _DriftState extends State<_Drift> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 12),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    CalmMotion.reduced(context)
+        ? _controller.stop()
+        : _controller.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: _controller
+          .drive(CurveTween(curve: Curves.easeInOutSine))
+          .drive(Tween(begin: 1.0, end: 1.08)),
+      child: widget.child,
     );
   }
 }
@@ -147,19 +217,8 @@ class _Logo extends StatelessWidget {
               SvgPicture.asset('${WelcomeScreen._assets}/icono_fondo.svg'),
               // Logo de la app (Figma #30:2). El SVG original viene invertido
               // en vertical, igual que en Figma, donde también se voltea.
-              Center(
-                child: Transform.flip(
-                  flipY: true,
-                  child: SvgPicture.asset(
-                    'assets/images/logo_calmspace.svg',
-                    width: 45.66,
-                    height: 40.75,
-                    colorFilter: const ColorFilter.mode(
-                      Colors.white,
-                      BlendMode.srcIn,
-                    ),
-                  ),
-                ),
+              const Center(
+                child: CalmLogoDraw(width: 45.66, height: 40.75),
               ),
             ],
           ),
@@ -167,9 +226,8 @@ class _Logo extends StatelessWidget {
         // El nombre queda pegado al icono, como en el diseño.
         Text(
           'CalmSpace',
-          style: GoogleFonts.inter(
-            fontSize: 23.71,
-            fontWeight: FontWeight.w700,
+          style: calmHeadingFont(
+            size: 23.71,
             color: Colors.white,
             height: 1.21,
           ),
@@ -195,9 +253,8 @@ class _Headline extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               'Tu bienestar\nemocional,\nen buenas manos',
-              style: GoogleFonts.inter(
-                fontSize: 31,
-                fontWeight: FontWeight.w700,
+              style: calmHeadingFont(
+                size: 31,
                 color: Colors.white,
                 height: 35.6 / 31,
               ),
@@ -302,9 +359,8 @@ class _RoleCard extends StatelessWidget {
                         children: [
                           Text(
                             title,
-                            style: GoogleFonts.inter(
-                              fontSize: 18.24,
-                              fontWeight: FontWeight.w700,
+                            style: calmHeadingFont(
+                              size: 18.24,
                               color: Colors.white,
                               height: 1.21,
                             ),
@@ -375,7 +431,7 @@ class _LoginLink extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 1),
-              SvgPicture.asset('${WelcomeScreen._assets}/subrayado.svg'),
+              const CalmUnderline(width: 108.5, color: Colors.white),
             ],
           ),
         ),
