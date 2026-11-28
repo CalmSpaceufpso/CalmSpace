@@ -2,74 +2,76 @@
 
 import 'package:flutter/material.dart';
 
+import '../../patient/patient_card.dart';
+
 class EmptyStateWidget extends StatelessWidget {
   final String searchQuery;
   final bool hasFilters;
   final VoidCallback onClearFilters;
+
+  /// Tema elegido, para nombrarlo en el mensaje.
+  final String? topic;
 
   const EmptyStateWidget({
     super.key,
     required this.searchQuery,
     required this.hasFilters,
     required this.onClearFilters,
+    this.topic,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isSearching = searchQuery.isNotEmpty;
+    final String title;
+    final String message;
+    if (searchQuery.isNotEmpty) {
+      title = 'Sin resultados para "$searchQuery"';
+      message = 'Prueba con otro nombre o especialidad.';
+    } else if (topic != null) {
+      title = 'Nadie atiende "$topic" por ahora';
+      message = 'Prueba con otro tema o mira todos los psicólogos.';
+    } else if (hasFilters) {
+      title = 'Ningún psicólogo coincide';
+      message = 'Cambia o quita los filtros.';
+    } else {
+      title = 'Aún no hay psicólogos disponibles';
+      message = 'Vuelve a mirar más tarde.';
+    }
 
-    return Center(
+    return Align(
+      alignment: Alignment.topCenter,
       child: Padding(
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 90,
-              height: 90,
-              decoration: BoxDecoration(
-                color: const Color(0xFF1D35B4).withValues(alpha: 0.1),
-                shape: BoxShape.circle,
+        padding: const EdgeInsets.fromLTRB(
+            patientMargin, 8, patientMargin, 32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: SizedBox(
+            width: double.infinity,
+            child: PatientCard(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const PatientIconBox(icon: 'buscar', size: 56),
+                  const SizedBox(height: 14),
+                  Text(title,
+                      textAlign: TextAlign.center,
+                      style: patientTitle(size: 17)),
+                  const SizedBox(height: 6),
+                  Text(message,
+                      textAlign: TextAlign.center,
+                      style: patientSubtitle(size: 13)),
+                  if (hasFilters) ...[
+                    const SizedBox(height: 16),
+                    PatientButton(
+                      label: 'Ver todos',
+                      onPressed: onClearFilters,
+                    ),
+                  ],
+                ],
               ),
-              child: const Icon(Icons.search_off_rounded,
-                  size: 44, color: Color(0xFF1D35B4)),
             ),
-            const SizedBox(height: 20),
-            Text(
-              isSearching
-                  ? 'Sin resultados para "$searchQuery"'
-                  : 'No hay psicólogos disponibles',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1A1A2E),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isSearching
-                  ? 'Intenta con otro nombre o elimina los filtros activos.'
-                  : 'No encontramos psicólogos que coincidan con tu búsqueda.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: Colors.grey.shade600, height: 1.5),
-            ),
-            if (hasFilters) ...[
-              const SizedBox(height: 20),
-              OutlinedButton.icon(
-                onPressed: onClearFilters,
-                icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
-                label: const Text('Limpiar filtros'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF1D35B4),
-                  side: const BorderSide(color: Color(0xFF1D35B4)),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                ),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

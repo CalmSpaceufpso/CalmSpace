@@ -1,3 +1,26 @@
+/// Especialidades que ofrecen el registro y Editar perfil.
+const List<String> psychologySpecialties = [
+  'Psicología Clínica',
+  'Psicología Infantil',
+  'Psicología Familiar',
+  'Psicología Cognitivo-Conductual',
+  'Psicología Humanista',
+  'Neuropsicología',
+  'Otra',
+];
+
+/// Áreas de atención del psicólogo, en el orden en que se muestran.
+const List<String> psychologyAreas = [
+  'Ansiedad',
+  'Depresión',
+  'Estrés',
+  'Autoestima',
+  'Duelo',
+  'Sueño',
+  'Relaciones',
+  'Bienestar general',
+];
+
 class UserProfile {
   final String uid;
   final String fullName;
@@ -39,7 +62,7 @@ class UserProfile {
   factory UserProfile.fromMap(String uid, Map<String, dynamic> data) {
     return UserProfile(
       uid: uid,
-      fullName: data['name'] ?? '',
+      fullName: data['name'] ?? data['fullName'] ?? '',
       role: data['role'] ?? 'Paciente',
       photoUrl: data['photoUrl'],
       status: data['status'] ?? 'activo',

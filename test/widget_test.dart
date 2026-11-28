@@ -12,12 +12,14 @@ void main() {
         ),
       );
 
-      expect(find.text('Mi Disponibilidad'), findsOneWidget);
-      expect(find.text('Selecciona tus horarios disponibles'), findsOneWidget);
+      expect(find.text('Mis horarios'), findsOneWidget);
       expect(find.text('Lunes'), findsOneWidget);
-      expect(find.text('08:00 - 09:00'), findsWidgets);
+      expect(find.text('Duración de la sesión'), findsOneWidget);
 
-      await tester.tap(find.text('Selecciona horarios primero'));
+      final save = find.text('Guardar horarios');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
       await tester.pump();
 
       expect(

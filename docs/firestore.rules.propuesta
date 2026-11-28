@@ -1,0 +1,130 @@
+// PROPUESTA, SIN PUBLICAR NI PROBAR. Reemplazaría las reglas actuales del
+// proyecto: pruébala en el simulador de reglas antes de publicarla.
+//
+// Aviso: `match /appointments` solo deja leer a los participantes. Hoy el
+// agendamiento consulta citas de otros pacientes para saber qué turnos están
+// ocupados: antes de publicar hay que cambiarlo para que use
+// `psychologists/{uid}/busy`, o las reservas dejarán de funcionar.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function user(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+    function me() { return user(request.auth.uid); }
+    function isAdmin() { return signedIn() && me().get('role', '') == 'Admin'; }
+    function isActivePsych() {
+      return signedIn() && me().get('role', '') == 'Psicólogo'
+        && me().get('status', '') == 'activo';
+    }
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+    function inAppointment(data) {
+      return signedIn() && (request.auth.uid == data.patientId
+        || request.auth.uid == data.psychologistId);
+    }
+
+    match /users/{uid} {
+      allow get: if isMe(uid) || isAdmin()
+        || (signedIn() && resource.data.role == 'Psicólogo' && resource.data.status == 'activo')
+        || (isActivePsych() && resource.data.role == 'Paciente');
+      allow list: if isAdmin()
+        || (signedIn() && resource.data.role == 'Psicólogo' && resource.data.status == 'activo');
+
+      // Nadie se registra como Admin ni como psicólogo aprobado.
+      allow create: if isMe(uid)
+        && ((request.resource.data.role == 'Paciente'
+             && request.resource.data.status == 'activo')
+          || (request.resource.data.role == 'Psicólogo'
+             && request.resource.data.status == 'pendiente'))
+        && !request.resource.data.keys().hasAny(
+             ['rating', 'reviewCount', 'rejectionReason', 'reviewedAt', 'reviewedBy']);
+
+      // El dueño no cambia su rol, estado, calificación ni revisión.
+      allow update: if isMe(uid)
+        && !changed().hasAny(['role', 'status', 'createdAt', 'rating', 'reviewCount',
+             'rejectionReason', 'reviewedAt', 'reviewedBy'])
+        && (resource.data.get('role', '') != 'Psicólogo'
+          || resource.data.get('status', '') != 'activo'
+          || !changed().hasAny(['license']));
+
+      // Solo el admin cambia el estado, y solo de psicólogos.
+      allow update: if isAdmin()
+        && resource.data.role == 'Psicólogo'
+        && changed().hasOnly(['status', 'rejectionReason', 'reviewedAt', 'reviewedBy'])
+        && request.resource.data.status in ['pendiente', 'activo', 'rechazado']
+        && request.resource.data.reviewedBy == request.auth.uid
+        && (request.resource.data.status != 'rechazado'
+          || request.resource.data.get('rejectionReason', '').size() > 0);
+
+      allow delete: if false;
+
+      match /moods/{moodId} {
+        allow read: if isMe(uid) || isActivePsych(); // el admin no
+        allow write: if isMe(uid);
+      }
+    }
+
+    match /psychologists/{uid} {
+      match /settings/availability {
+        allow read: if signedIn();
+        allow write: if isMe(uid);
+      }
+      // Notas de sesión: solo su autor. Ni el paciente ni el admin.
+      match /notes/{noteId} {
+        allow read, write: if isMe(uid);
+      }
+      // Turnos ocupados sin nombres (requiere cambiar el agendamiento).
+      match /busy/{slotId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.patientId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.psychologistId == uid;
+      }
+    }
+
+    match /appointments/{id} {
+      allow read: if inAppointment(resource.data);
+
+      // El precio guardado debe ser el del psicólogo.
+      allow create: if signedIn()
+        && request.resource.data.patientId == request.auth.uid
+        && request.resource.data.status == 'scheduled'
+        && !request.resource.data.keys().hasAny(['attendance', 'cancelReason'])
+        && request.resource.data.get('price', null)
+             == user(request.resource.data.psychologistId).get('pricePerSession', null);
+
+      allow update: if inAppointment(resource.data)
+        && (changed().hasOnly(['lastMessage', 'lastMessageAt', 'unread', 'readAt'])
+          || (request.auth.uid == resource.data.psychologistId
+              && (changed().hasOnly(['meetingUrl'])
+                // Asistencia.
+                || (changed().hasOnly(['attendance'])
+                    && request.resource.data.attendance in ['attended', 'no_show'])
+                // Cancelar, con motivo.
+                || (changed().hasOnly(['status', 'cancelReason', 'cancelledBy', 'cancelledAt'])
+                    && resource.data.status == 'scheduled'
+                    && request.resource.data.status == 'cancelled'
+                    && request.resource.data.cancelledBy == request.auth.uid
+                    && request.resource.data.cancelReason.size() > 0))));
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if inAppointment(
+          get(/databases/$(database)/documents/appointments/$(id)).data);
+        allow create: if inAppointment(
+            get(/databases/$(database)/documents/appointments/$(id)).data)
+          && request.resource.data.senderId == request.auth.uid;
+      }
+    }
+
+    match /admin_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.adminId == request.auth.uid;
+    }
+  }
+}

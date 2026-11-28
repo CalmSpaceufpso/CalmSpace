@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Primer color de la presentación animada (calm_logo.dart). -->
+    <color name="calm_splash">#0A2E8A</color>
+</resources>

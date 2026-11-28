@@ -6,7 +6,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 class RegisterScreen extends StatefulWidget {
   final FirebaseAuth? auth;
   final FirebaseFirestore? firestore;
-  const RegisterScreen({super.key, this.auth, this.firestore});
+  /// 'Paciente' o 'Psicólogo'; se elige en la pantalla de Bienvenida.
+  final String role;
+  const RegisterScreen({super.key, this.auth, this.firestore, this.role = 'Paciente'});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -32,7 +34,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool    _isLoading = false;
   bool    _obscure   = true;
   bool    _terms     = false;
-  String  _role      = 'Paciente';
 
   @override
   void dispose() {
@@ -49,7 +50,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     try {
       final auth  = widget.auth      ?? FirebaseAuth.instance;
       final db    = widget.firestore ?? FirebaseFirestore.instance;
-      final isPsi = _role == 'Psicólogo';
+      final isPsi = widget.role == 'Psicólogo';
 
       final cred = await auth.createUserWithEmailAndPassword(
         email: _emailCtrl.text.trim(), password: _passwordCtrl.text.trim());
@@ -58,8 +59,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await db.collection('users').doc(cred.user!.uid).set({
         'name'     : _nameCtrl.text.trim(),
         'email'    : cred.user!.email,
-        'role'     : _role,
-        'status'   : 'activo', // TODO: Cambiar a 'pendiente' cuando se cree el panel de administrador
+        'role'     : widget.role,
+        // Los psicólogos se aprueban a mano en Firebase cambiando a 'activo'.
+        'status'   : isPsi ? 'pendiente' : 'activo',
         'createdAt': FieldValue.serverTimestamp(),
         if (isPsi) ...{
           if (_licenseCtrl.text.isNotEmpty) 'license': _licenseCtrl.text.trim(),
@@ -87,9 +89,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
     behavior: SnackBarBehavior.floating,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))));
 
+  static const String _googleSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'
+      '<path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/>'
+      '<path fill="#FF3D00" d="m6.306 14.691 6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/>'
+      '<path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/>'
+      '<path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/>'
+      '</svg>';
+
   @override
   Widget build(BuildContext context) {
-    final isPsi = _role == 'Psicólogo';
+    final isPsi = widget.role == 'Psicólogo';
 
     return Scaffold(
       backgroundColor: _bg,
@@ -127,18 +137,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
                     child: Column(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEEF2FF),
-                            borderRadius: BorderRadius.circular(16)),
-                          child: Row(children: [
-                            _rolePill('Paciente', Icons.self_improvement_rounded),
-                            _rolePill('Psicólogo', Icons.psychology_rounded),
-                          ]),
-                        ),
-                        const SizedBox(height: 24),
-
                         _field(ctrl: _nameCtrl, hint: 'Nombre completo',
                           icon: Icons.person_outline_rounded,
                           validator: (v) => v!.trim().isEmpty ? 'Requerido' : null),
@@ -262,8 +260,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           color: Colors.black.withOpacity(0.04),
                           blurRadius: 8, offset: const Offset(0, 3))]),
                       child: Center(
-                        child: SvgPicture.network(
-                          'https://www.vectorlogo.zone/logos/google/google-icon.svg',
+                        child: SvgPicture.string(
+                          _googleSvg,
                           width: 22, height: 22)),
                     ),
                   ),
@@ -272,33 +270,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _rolePill(String label, IconData icon) {
-    final isSel = _role == label;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _role = label),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(
-            color: isSel ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: isSel ? [BoxShadow(
-              color: Colors.black.withOpacity(0.06),
-              blurRadius: 6, offset: const Offset(0, 2))] : []),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, size: 16, color: isSel ? _primary : _textSub),
-            const SizedBox(width: 6),
-            Text(label, style: TextStyle(
-              fontSize: 13,
-              fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
-              color: isSel ? _primary : _textSub)),
-          ]),
         ),
       ),
     );

@@ -1,960 +1,547 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+// "Citas" del psicólogo: semana y línea de tiempo (según la captura del diseño).
+// El paciente usa PatientAgendaScreen.
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:calm_space/screens/profile/patient_detail_screen.dart';
-import 'appointment_detail_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import '../../theme/calm_theme.dart';
+import '../../utils/spanish_dates.dart';
+import '../../widgets/calm_icon.dart';
+import '../../widgets/dashed_box.dart';
+import '../../widgets/profile_avatar.dart';
+import '../availability/availability_plan.dart';
+import '../availability/manage_availability_screen.dart'
+    show AvailabilityRepository;
+import '../patient/patient_card.dart';
+import '../psychologist/psych_data.dart';
+import '../psychologist/psych_widgets.dart';
+import '../psychologist/session_sheet.dart';
 import 'appointment_history_screen.dart';
+import '../../widgets/calm_ui.dart';
+
+const double _timeWidth = 58;
+
+/// Algo que ocurre a una hora: una cita o, sin ella, un turno libre.
+typedef _Entry = ({DateTime start, Visit? visit});
 
 class AgendaScreen extends StatefulWidget {
-  const AgendaScreen({super.key});
+  const AgendaScreen({super.key, this.onManageSlots});
+
+  /// Lleva a "Mis horarios".
+  final VoidCallback? onManageSlots;
 
   @override
   State<AgendaScreen> createState() => _AgendaScreenState();
 }
 
-class _AgendaScreenState extends State<AgendaScreen>
-    with SingleTickerProviderStateMixin {
-  static const Color _primary = Color(0xFF2B5BFF);
-  static const Color _bg = Color(0xFFF4F6FB);
-  static const Color _textMain = Color(0xFF0D1B3E);
-  static const Color _textSub = Color(0xFF8A94A6);
-  static const Color _success = Color(0xFF10B981);
+class _AgendaScreenState extends State<AgendaScreen> {
+  final String? _uid = FirebaseAuth.instance.currentUser?.uid;
 
-  late TabController _tabController;
-  String _role = 'Paciente';
-  String _uid = '';
+  late final Stream<List<Visit>> _visits =
+      _uid == null ? const Stream.empty() : psychologistVisits(_uid);
+  late final Stream<WeekPlan> _plan = _uid == null
+      ? const Stream.empty()
+      : AvailabilityRepository(psychologistId: _uid).plan();
 
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-    _loadRole();
+  DateTime _day = DateUtils.dateOnly(DateTime.now());
+
+  void _select(DateTime day) =>
+      setState(() => _day = DateUtils.dateOnly(day));
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final first = DateTime(now.year - 2);
+    final last = DateTime(now.year + 2, 12, 31);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _day,
+      firstDate: first,
+      lastDate: last,
+    );
+    if (picked != null && mounted) _select(picked);
   }
-
-  Future<void> _loadRole() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-    _uid = user.uid;
-    try {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-      if (doc.exists && mounted) {
-        setState(() => _role = doc.data()?['role'] ?? 'Paciente');
-      }
-    } catch (_) {}
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  bool get _isPsi => _role == 'Psicólogo';
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      return const Scaffold(
-        backgroundColor: _bg,
-        body: Center(child: Text('Debes iniciar sesión para ver tu agenda.')),
-      );
-    }
+    final side = psychSide(context);
 
-    return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _bg,
-        elevation: 0,
-        centerTitle: false,
-        title: Text(
-          _isPsi ? 'Mis Citas' : 'Mi Agenda',
-          style: const TextStyle(
-            color: _textMain,
-            fontWeight: FontWeight.bold,
-            fontSize: 24,
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Historial de citas',
-            icon: const Icon(Icons.history_rounded, color: _textMain),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const AppointmentHistoryScreen(),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(60),
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              indicator: BoxDecoration(
-                color: _primary,
-                borderRadius: BorderRadius.circular(10),
-                boxShadow: [
-                  BoxShadow(
-                    color: _primary.withOpacity(0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              indicatorSize: TabBarIndicatorSize.tab,
-              labelColor: Colors.white,
-              unselectedLabelColor: _textSub,
-              labelStyle: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-              ),
-              unselectedLabelStyle: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
-              ),
-              tabs: const [
-                Tab(text: 'Próximas'),
-                Tab(text: 'Pasadas'),
-              ],
-            ),
-          ),
-        ),
-      ),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('appointments')
-            .where(_isPsi ? 'psychologistId' : 'patientId', isEqualTo: user.uid)
-            .where('status', isEqualTo: 'scheduled')
-            .snapshots(),
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: _primary),
-            );
-          }
-          if (snap.hasError) {
-            return const Center(
-              child: Text(
-                'Ocurrió un error al cargar las citas.',
-                style: TextStyle(color: _textSub),
-              ),
-            );
-          }
-
-          final docs = snap.data?.docs ?? [];
-          final now = DateTime.now();
-
-          List<QueryDocumentSnapshot> upcoming = [];
-          List<QueryDocumentSnapshot> past = [];
-
-          for (var doc in docs) {
-            final data = doc.data() as Map<String, dynamic>;
-            final dt = DateTime.tryParse(
-              '${data['date'] ?? ''} ${data['startTime'] ?? ''}:00',
-            );
-            if (dt != null &&
-                dt.isBefore(now.subtract(const Duration(hours: 1)))) {
-              past.add(doc);
-            } else {
-              upcoming.add(doc);
-            }
-          }
-
-          upcoming.sort((a, b) {
-            final ad = a.data() as Map<String, dynamic>;
-            final bd = b.data() as Map<String, dynamic>;
-            return (DateTime.tryParse('${ad['date']} ${ad['startTime']}:00') ??
-                    DateTime.now())
-                .compareTo(
-                  DateTime.tryParse('${bd['date']} ${bd['startTime']}:00') ??
-                      DateTime.now(),
-                );
-          });
-
-          past.sort((a, b) {
-            final ad = a.data() as Map<String, dynamic>;
-            final bd = b.data() as Map<String, dynamic>;
-            return (DateTime.tryParse('${bd['date']} ${bd['startTime']}:00') ??
-                    DateTime.now())
-                .compareTo(
-                  DateTime.tryParse('${ad['date']} ${ad['startTime']}:00') ??
-                      DateTime.now(),
-                );
-          });
-
-          return TabBarView(
-            controller: _tabController,
-            children: [
-              _buildList(upcoming, isPast: false),
-              _buildList(past, isPast: true),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  // ── LISTA DE CITAS ────────────────────────────────────────────────────────
-  Widget _buildList(List<QueryDocumentSnapshot> docs, {required bool isPast}) {
-    if (docs.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isPast ? Icons.history_rounded : Icons.event_busy_rounded,
-              size: 60,
-              color: const Color(0xFFCBD5E1),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _isPsi
-                  ? (isPast
-                        ? 'No tienes historial de citas'
-                        : 'No tienes citas próximas')
-                  : (isPast
-                        ? 'No tienes historial de citas'
-                        : 'No tienes citas próximas'),
-              style: const TextStyle(
-                color: _textSub,
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.all(20),
-      itemCount: docs.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 16),
-      itemBuilder: (context, index) {
-        final doc = docs[index];
-        final d = doc.data() as Map<String, dynamic>;
-        return _isPsi
-            ? _PsychologistAppointmentCard(
-                appointmentId: doc.id,
-                data: d,
-                isPast: isPast,
-              )
-            : _PatientAppointmentCard(data: d, isPast: isPast);
-      },
-    );
-  }
-}
-
-// ── TARJETA VISTA PACIENTE ────────────────────────────────────────────────────
-class _PatientAppointmentCard extends StatelessWidget {
-  final Map<String, dynamic> data;
-  final bool isPast;
-  static const Color _primary = Color(0xFF2B5BFF);
-  static const Color _textMain = Color(0xFF0D1B3E);
-  static const Color _textSub = Color(0xFF8A94A6);
-
-  const _PatientAppointmentCard({required this.data, required this.isPast});
-
-  @override
-  Widget build(BuildContext context) {
-    final psychName = data['psychologistName'] ?? 'Psicólogo';
-    final date = data['date'] ?? '';
-    final time = data['startTime'] ?? '';
-
-    return GestureDetector(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) =>
-              AppointmentDetailScreen(appointmentData: data, isPast: isPast),
-        ),
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-          border: Border.all(color: Colors.grey.shade100),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: isPast
-                        ? Colors.grey.shade100
-                        : _primary.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    Icons.person_rounded,
-                    color: isPast ? Colors.grey.shade500 : _primary,
-                    size: 24,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return ColoredBox(
+      color: patientBackground,
+      child: SafeArea(
+        bottom: false,
+        child: _uid == null
+            ? const Center(
+                child: Text('Debes iniciar sesión para ver tu agenda.'))
+            : StreamBuilder<List<Visit>>(
+                stream: _visits,
+                builder: (context, visits) => StreamBuilder<WeekPlan>(
+                  stream: _plan,
+                  builder: (context, plan) => ListView(
+                    padding:
+                        EdgeInsets.fromLTRB(side, patientGap, side, 32),
                     children: [
-                      Text(
-                        psychName,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: _textMain,
-                        ),
+                      _header(),
+                      const SizedBox(height: 18),
+                      _WeekStrip(
+                        selected: _day,
+                        visits: visits.data ?? const [],
+                        onSelect: _select,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        isPast ? 'Cita finalizada' : 'Cita confirmada',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: isPast ? _textSub : const Color(0xFF22C55E),
-                          fontWeight: FontWeight.w600,
+                      const SizedBox(height: 18),
+                      ..._timeline(visits, plan.data),
+                      const SizedBox(height: 10),
+                      TextButton(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const AppointmentHistoryScreen(),
+                          ),
                         ),
+                        child: const Text('Ver historial de citas'),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Divider(height: 1, color: Color(0xFFEEF2F6)),
-            ),
-            Row(
-              children: [
-                _chip(Icons.calendar_month_rounded, date),
-                const SizedBox(width: 16),
-                _chip(Icons.access_time_rounded, time),
-              ],
-            ),
-            if (!isPast) ...[
-              const SizedBox(height: 16),
-              _JoinButton(meetingUrl: data['meetingUrl'] as String?),
-            ],
-          ],
-        ),
+              ),
       ),
     );
   }
 
-  Widget _chip(IconData icon, String text) => Row(
-    children: [
-      Icon(icon, size: 16, color: _textSub),
-      const SizedBox(width: 6),
-      Text(
-        text,
-        style: const TextStyle(
-          color: _textMain,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
+  Widget _header() {
+    return Row(
+      children: [
+        const Expanded(child: PsychTitle(eyebrow: 'Agenda', title: 'Citas')),
+        Material(
+          color: CalmColors.tint,
+          shape: const CircleBorder(),
+          child: IconButton(
+            tooltip: 'Elegir fecha',
+            icon: const CalmIcon('agenda', size: 22),
+            onPressed: _pickDate,
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
+
+  /// Citas del día y turnos que siguen libres, por hora.
+  List<_Entry> _entries(List<Visit> visits, WeekPlan? plan, DateTime now) {
+    final booked = [
+      for (final v in visits)
+        if (DateUtils.isSameDay(v.start, _day)) v,
+    ];
+    final entries = <_Entry>[
+      for (final v in booked) (start: v.start, visit: v),
+    ];
+
+    final weekday = availabilityDays[_day.weekday - 1];
+    for (final slot in plan?.slots() ?? const <ScheduleSlot>[]) {
+      if (slot.day != weekday) continue;
+      final from = minutesOf(slot.startTime)!, to = minutesOf(slot.endTime)!;
+      final start = DateTime(_day.year, _day.month, _day.day, 0, from);
+      final end = DateTime(_day.year, _day.month, _day.day, 0, to);
+      // Solo turnos que aún no llegan y que ninguna cita ocupa.
+      final taken = booked.any((v) =>
+          v.start.isBefore(end) &&
+          (v.end ?? v.start.add(const Duration(hours: 1))).isAfter(start));
+      if (start.isAfter(now) && !taken) {
+        entries.add((start: start, visit: null));
+      }
+    }
+    return entries..sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  List<Widget> _timeline(
+    AsyncSnapshot<List<Visit>> visits,
+    WeekPlan? plan,
+  ) {
+    if (visits.hasError) {
+      debugPrint('No se pudieron cargar las citas: ${visits.error}');
+      return const [_Message('Ocurrió un error al cargar las citas.')];
+    }
+    final data = visits.data;
+    if (data == null) {
+      return const [
+        CalmSkeletonList(rows: 3),
+      ];
+    }
+
+    final now = DateTime.now();
+    final entries = _entries(data, plan, now);
+    if (entries.isEmpty) {
+      return [
+        _Message(
+          'No tienes citas ni turnos libres este día.',
+          action: widget.onManageSlots == null ? null : 'Revisar horarios',
+          onAction: widget.onManageSlots,
+        ),
+      ];
+    }
+
+    final rows = <Widget>[
+      for (final entry in entries)
+        _TimeRow(
+          key: ValueKey(entry.visit?.id ?? entry.start),
+          time: entry.start,
+          child: entry.visit == null
+              ? _FreeSlot(onTap: widget.onManageSlots ?? () {})
+              : _VisitCard(visit: entry.visit!),
+        ),
+    ];
+
+    if (DateUtils.isSameDay(_day, now)) {
+      final next = entries.indexWhere((e) => e.start.isAfter(now));
+      rows.insert(next < 0 ? rows.length : next, _NowLine(now));
+    }
+    return rows;
+  }
 }
 
-// ── TARJETA VISTA PSICÓLOGO ───────────────────────────────────────────────────
-class _PsychologistAppointmentCard extends StatefulWidget {
-  final String appointmentId;
-  final Map<String, dynamic> data;
-  final bool isPast;
-
-  const _PsychologistAppointmentCard({
-    required this.appointmentId,
-    required this.data,
-    required this.isPast,
+/// Semana de lunes a domingo; se cambia deslizando o con el calendario.
+class _WeekStrip extends StatelessWidget {
+  const _WeekStrip({
+    required this.selected,
+    required this.visits,
+    required this.onSelect,
   });
 
-  @override
-  State<_PsychologistAppointmentCard> createState() =>
-      _PsychologistAppointmentCardState();
-}
+  final DateTime selected;
+  final List<Visit> visits;
+  final ValueChanged<DateTime> onSelect;
 
-class _PsychologistAppointmentCardState
-    extends State<_PsychologistAppointmentCard> {
-  static const Color _primary = Color(0xFF2B5BFF);
-  static const Color _textMain = Color(0xFF0D1B3E);
-  static const Color _textSub = Color(0xFF8A94A6);
-  static const Color _success = Color(0xFF10B981);
+  static const _letters = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
-  bool _editingLink = false;
-  bool _savingLink = false;
-  late TextEditingController _linkCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _linkCtrl = TextEditingController(
-      text: widget.data['meetingUrl'] as String? ?? '',
-    );
-  }
-
-  @override
-  void dispose() {
-    _linkCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _saveLink() async {
-    final url = _linkCtrl.text.trim();
-    setState(() => _savingLink = true);
-    try {
-      await FirebaseFirestore.instance
-          .collection('appointments')
-          .doc(widget.appointmentId)
-          .update({'meetingUrl': url});
-      if (mounted) {
-        setState(() => _editingLink = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Row(
-              children: [
-                Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
-                SizedBox(width: 8),
-                Text('Link guardado correctamente'),
-              ],
-            ),
-            backgroundColor: _success,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            duration: const Duration(seconds: 2),
-          ),
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Error al guardar el link.'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _savingLink = false);
-    }
-  }
+  DateTime _plus(DateTime date, int days) =>
+      DateTime(date.year, date.month, date.day + days);
 
   @override
   Widget build(BuildContext context) {
-    final d = widget.data;
-    final patientName = d['patientName'] ?? 'Paciente';
-    final date = d['date'] ?? '';
-    final startTime = d['startTime'] ?? '';
-    final endTime = d['endTime'] ?? '';
-    final meetingUrl = d['meetingUrl'] as String? ?? '';
-    final hasLink = meetingUrl.isNotEmpty;
-    final patientId = d['patientId'] as String? ?? '';
+    final monday = _plus(selected, 1 - selected.weekday);
 
     return GestureDetector(
-      onTap: () {
-        if (patientId.isNotEmpty) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => PatientDetailScreen(
-                patientId: patientId,
-                patientName: patientName,
-              ),
-            ),
-          );
-        }
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragEnd: (details) {
+        final speed = details.primaryVelocity ?? 0;
+        if (speed.abs() < 100) return;
+        onSelect(_plus(selected, speed < 0 ? 7 : -7));
       },
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-          border: Border.all(color: Colors.grey.shade100),
+      child: Column(
+        children: [
+          Text(
+            '${monthNames[selected.month - 1]} ${selected.year}',
+            style: patientSubtitle(size: 13),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              _arrow('Semana anterior', Icons.chevron_left_rounded, -7),
+              for (var i = 0; i < 7; i++)
+                Expanded(child: _dayButton(_plus(monday, i), i)),
+              _arrow('Semana siguiente', Icons.chevron_right_rounded, 7),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _arrow(String label, IconData icon, int days) => Semantics(
+        button: true,
+        label: label,
+        child: InkResponse(
+          onTap: () => onSelect(_plus(selected, days)),
+          child: SizedBox(
+            width: 22,
+            height: 44,
+            child: Icon(icon, size: 22, color: CalmColors.iconInactive),
+          ),
         ),
+      );
+
+  Widget _dayButton(DateTime date, int index) {
+    final isSelected = DateUtils.isSameDay(date, selected);
+    final hasVisits =
+        visits.any((v) => DateUtils.isSameDay(v.start, date));
+    final color = isSelected ? Colors.white : CalmColors.textSecondary;
+    TextStyle style(double size) => GoogleFonts.inter(
+          fontSize: size,
+          height: 1.15,
+          fontWeight: FontWeight.w700,
+          color: color,
+        );
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onSelect(date),
         child: Column(
           children: [
-            // ── Cabecera del paciente ───────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.all(16),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Container(
+                width: 44,
+                height: 44,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isSelected
+                        ? const Color(0xFFA9C4F5)
+                        : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isSelected
+                        ? CalmColors.primary
+                        // El fin de semana va en gris.
+                        : index >= 5
+                            ? CalmColors.emptyBar
+                            : CalmColors.tint,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(_letters[index],
+                          textScaler: TextScaler.noScaling, style: style(11)),
+                      Text('${date.day}',
+                          textScaler: TextScaler.noScaling, style: style(12.5)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: hasVisits ? CalmColors.primary : Colors.transparent,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Hora con su periodo en dos líneas.
+class _Clock extends StatelessWidget {
+  const _Clock(this.time, {this.color});
+
+  final DateTime time;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = time12(time);
+    final space = text.indexOf(' ');
+
+    return SizedBox(
+      width: _timeWidth,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            text.substring(0, space),
+            style: patientTitle(size: 15, weight: FontWeight.w700)
+                .copyWith(
+                  color: color,
+                  height: 1.1,
+                ),
+          ),
+          Text(
+            text.substring(space + 1),
+            style: patientSubtitle(size: 12).copyWith(color: color),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimeRow extends StatelessWidget {
+  const _TimeRow({super.key, required this.time, required this.child});
+
+  final DateTime time;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: Align(alignment: Alignment.topLeft, child: _Clock(time)),
+          ),
+          Container(width: 2, color: CalmColors.border),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: patientGap),
+              child: child,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Marca de la hora actual.
+class _NowLine extends StatelessWidget {
+  const _NowLine(this.now);
+
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: patientGap),
+      child: Row(
+        children: [
+          _Clock(now, color: CalmColors.primary),
+          Transform.translate(
+            offset: const Offset(-5, 0),
+            child: Container(
+              width: 12,
+              height: 12,
+              decoration: const BoxDecoration(
+                  color: CalmColors.primary, shape: BoxShape.circle),
+            ),
+          ),
+          Expanded(
+            child: Transform.translate(
+              offset: const Offset(-5, 0),
+              child: Container(height: 2, color: CalmColors.primary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FreeSlot extends StatelessWidget {
+  const _FreeSlot({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return DashedBox(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+                color: CalmColors.tint, shape: BoxShape.circle),
+            child: const CalmIcon('mas', size: 18),
+          ),
+          const SizedBox(width: 10),
+          Text('Disponible',
+              style: patientTitle(size: 15)
+                  .copyWith(color: CalmColors.primary)),
+        ],
+      ),
+    );
+  }
+}
+
+class _VisitCard extends StatelessWidget {
+  const _VisitCard({required this.visit});
+
+  final Visit visit;
+
+  @override
+  Widget build(BuildContext context) {
+    final isPast = visit.isPast(DateTime.now());
+    final hasLink = '${visit.data['meetingUrl'] ?? ''}'.isNotEmpty;
+    void open(String name) =>
+        showSessionSheet(context, visit: visit, name: name);
+
+    return PatientBuilder(
+      id: visit.patientId,
+      name: visit.patientName,
+      builder: (context, name, photoUrl) => PatientCard(
+        padding: EdgeInsets.zero,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(patientRadius),
+            onTap: () => open(name),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
-                  // Avatar del paciente
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      gradient: widget.isPast
-                          ? null
-                          : const LinearGradient(
-                              colors: [Color(0xFF2B5BFF), Color(0xFF5E81FF)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                      color: widget.isPast ? Colors.grey.shade100 : null,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Center(
-                      child: Text(
-                        patientName.isNotEmpty
-                            ? patientName[0].toUpperCase()
-                            : 'P',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          color: widget.isPast
-                              ? Colors.grey.shade500
-                              : Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
+                  ProfileAvatar(name: name, photoUrl: photoUrl, size: 52),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          patientName,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: _textMain,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          widget.isPast
-                              ? 'Cita finalizada'
-                              : 'Paciente agendado',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: widget.isPast ? _textSub : _success,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        Text(name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: patientTitle(size: 15, weight: FontWeight.w700)),
+                        Text(visit.summary,
+                            style: patientSubtitle(size: 13)),
+                        if (!isPast && !hasLink)
+                          Text('Sin link de videollamada',
+                              style: patientSubtitle(size: 12)
+                                  .copyWith(color: CalmColors.errorText)),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            VisitPill(
+                                isPast: isPast, noShow: visit.noShow),
+                            const Spacer(),
+                            PatientButton(
+                              label: 'Ver perfil',
+                              compact: true,
+                              onPressed: () => openPatient(
+                                  context, visit.patientId, name),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                  // Badge de estado
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: widget.isPast
-                          ? Colors.grey.shade100
-                          : const Color(0xFFEEF2FF),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      widget.isPast ? 'Pasada' : 'Próxima',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: widget.isPast ? _textSub : _primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
-
-            // ── Divider ─────────────────────────────────────────────────────────
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
-
-            // ── Fecha y hora ─────────────────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                children: [
-                  _infoBlock(Icons.calendar_month_rounded, 'Fecha', date),
-                  const SizedBox(width: 16),
-                  _infoBlock(
-                    Icons.access_time_rounded,
-                    'Hora',
-                    endTime.isNotEmpty ? '$startTime - $endTime' : startTime,
-                  ),
-                ],
-              ),
-            ),
-
-            if (!widget.isPast) ...[
-              const Divider(height: 1, color: Color(0xFFF1F5F9)),
-
-              // ── Sección del link ─────────────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Encabezado de link
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: hasLink
-                                ? _success.withOpacity(0.1)
-                                : const Color(0xFFFFF7ED),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            Icons.videocam_rounded,
-                            color: hasLink ? _success : const Color(0xFFF59E0B),
-                            size: 18,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Link de videollamada',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: _textMain,
-                                ),
-                              ),
-                              Text(
-                                hasLink
-                                    ? 'Link asignado ✓'
-                                    : 'Sin link asignado',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: hasLink
-                                      ? _success
-                                      : const Color(0xFFF59E0B),
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Botón editar/cancelar
-                        GestureDetector(
-                          onTap: () => setState(() {
-                            _editingLink = !_editingLink;
-                            if (!_editingLink) {
-                              _linkCtrl.text =
-                                  widget.data['meetingUrl'] as String? ?? '';
-                            }
-                          }),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _editingLink
-                                  ? Colors.grey.shade100
-                                  : _primary.withOpacity(0.08),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              _editingLink
-                                  ? 'Cancelar'
-                                  : (hasLink ? 'Editar' : 'Agregar'),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: _editingLink ? _textSub : _primary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    // Campo de texto cuando está editando
-                    if (_editingLink) ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _linkCtrl,
-                        keyboardType: TextInputType.url,
-                        autofocus: true,
-                        decoration: InputDecoration(
-                          hintText: 'https://meet.google.com/...',
-                          hintStyle: const TextStyle(
-                            color: Color(0xFFCBD5E1),
-                            fontSize: 13,
-                          ),
-                          prefixIcon: const Icon(
-                            Icons.link_rounded,
-                            color: Color(0xFF8A94A6),
-                            size: 20,
-                          ),
-                          filled: true,
-                          fillColor: const Color(0xFFF8FAFC),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: Colors.grey.shade200),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: Colors.grey.shade200),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: _primary,
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                        style: const TextStyle(fontSize: 13, color: _textMain),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: _savingLink ? null : _saveLink,
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 200),
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF2B5BFF),
-                                      Color(0xFF5E81FF),
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                  borderRadius: BorderRadius.circular(12),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: _primary.withOpacity(0.3),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
-                                child: Center(
-                                  child: _savingLink
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : const Text(
-                                          'Guardar link',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ] else if (hasLink) ...[
-                      // Mostrar el link actual (recortado) con opción de copiar
-                      const SizedBox(height: 10),
-                      GestureDetector(
-                        onTap: () async {
-                          await Clipboard.setData(
-                            ClipboardData(text: meetingUrl),
-                          );
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: const Text(
-                                  'Link copiado al portapapeles',
-                                ),
-                                backgroundColor: _primary,
-                                behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                          }
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.grey.shade200),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  meetingUrl,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: _primary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              const Icon(
-                                Icons.copy_rounded,
-                                size: 16,
-                                color: _textSub,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _infoBlock(IconData icon, String label, String value) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 16, color: _textSub),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: _textSub,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  Text(
-                    value,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: _textMain,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-// ── BOTÓN UNIRSE (PACIENTE) ───────────────────────────────────────────────────
-class _JoinButton extends StatelessWidget {
-  final String? meetingUrl;
-  static const Color _primary = Color(0xFF2B5BFF);
+class _Message extends StatelessWidget {
+  const _Message(this.text, {this.action, this.onAction});
 
-  const _JoinButton({this.meetingUrl});
+  final String text;
+  final String? action;
+  final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 46,
-      child: ElevatedButton.icon(
-        onPressed: () async {
-          if (meetingUrl != null && meetingUrl!.isNotEmpty) {
-            final uri = Uri.parse(meetingUrl!);
-            if (await canLaunchUrl(uri)) {
-              await launchUrl(uri, mode: LaunchMode.externalApplication);
-            } else if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('No se pudo abrir el enlace.')),
-              );
-            }
-          } else if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('El psicólogo aún no ha asignado un link.'),
-              ),
-            );
-          }
-        },
-        style: ElevatedButton.styleFrom(
-          backgroundColor: _primary,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        icon: const Icon(Icons.videocam_rounded, color: Colors.white, size: 20),
-        label: const Text(
-          'Unirse a la sesión',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => CalmStateCard(
+        icon: 'agenda',
+        text: text,
+        action: action,
+        onAction: onAction,
+      );
 }

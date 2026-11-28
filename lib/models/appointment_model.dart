@@ -14,6 +14,9 @@ class AppointmentModel {
   final DateTime createdAt;
   final String? meetingUrl;
 
+  /// Valor de la sesión al agendarla; nulo si el psicólogo no lo había puesto.
+  final num? price;
+
   AppointmentModel({
     required this.id,
     required this.psychologistId,
@@ -27,6 +30,7 @@ class AppointmentModel {
     required this.status,
     required this.createdAt,
     this.meetingUrl,
+    this.price,
   });
 
   factory AppointmentModel.fromFirestore(Map<String, dynamic> data, String id) {
@@ -43,6 +47,7 @@ class AppointmentModel {
       status: data['status'] ?? 'scheduled',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       meetingUrl: data['meetingUrl'],
+      price: data['price'] as num?,
     );
   }
 
@@ -59,6 +64,7 @@ class AppointmentModel {
       'status': status,
       'createdAt': FieldValue.serverTimestamp(),
       'meetingUrl': meetingUrl,
+      if (price != null) 'price': price,
     };
   }
 }
